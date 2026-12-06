@@ -1,0 +1,50 @@
+# Builder agent. Runs when an issue gets the "approved" label (only people with
+# triage access can add labels), or when the repo owner mentions @claude in an
+# issue or PR comment. It works from the issue's approved plan and opens a PR.
+name: Claude builder
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+concurrency:
+  group: claude-build-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'approved') ||
+      (github.event_name != 'issues' &&
+       contains(github.event.comment.body, '@claude') &&
+       github.event.comment.author_association == 'OWNER')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          label_trigger: approved
+          additional_permissions: |
+            actions: read
+          claude_args: |
+            --max-turns 40
+            --allowedTools "Bash(npm:*),Bash(node:*),Bash(git:*),Bash(gh:*),Read,Write,Edit,Glob,Grep"

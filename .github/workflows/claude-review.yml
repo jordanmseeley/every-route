@@ -1,0 +1,48 @@
+# Reviewer agent. A separate agent from the builder: it checks each PR against
+# the issue it closes and the interview behind that issue, then leaves a review.
+name: Claude reviewer
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: |
+            --max-turns 15
+            --allowedTools "Bash(gh:*),Bash(git:*),Bash(npm test),Read,Glob,Grep"
+          prompt: |
+            You are the reviewer for PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
+            You did not write this code. Review it as the product owner's second pair of eyes.
+
+            1. Read CLAUDE.md and PRODUCT.md.
+            2. Find the issue this PR closes (gh pr view, gh issue view). Read its approved plan comment and
+               the research note it links to under research/.
+            3. Check, in this order:
+               - Does the change solve what the user actually reported in the interview, not just the issue title?
+               - Does it stay inside the approved plan? Flag anything beyond it.
+               - Correctness and edge cases. Run `npm test`.
+               - Privacy: no real location data committed, privacy zones still applied before encoding.
+               - Is demo/index.html regenerated if the player or build code changed?
+            4. Post one review with `gh pr review`: --approve if it is ready for the owner to merge,
+               otherwise --request-changes with a short, numbered list. Be specific and brief.
+            Never merge, push or edit files.
