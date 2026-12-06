@@ -28,7 +28,10 @@ screensaver.
 ## Privacy
 
 Your data never leaves your computer: the tool reads files locally and writes one
-HTML file. Before you share that file with anyone, set privacy zones:
+HTML file, and the page makes no network requests. Places you start or end often
+(up to three, usually home and work) are hidden automatically with a 500 m zone;
+pass `--no-auto-zones` to turn that off. Zone edges are blurred a little so the cut
+ends don't reveal the zone's centre. To choose zones yourself:
 
 ```sh
 --privacy-zone lat,lng          # hide everything within 500 m
@@ -50,6 +53,7 @@ removed before anything is written, and routes are split there, so no line cross
 every-route <export-folder> [options]
   -o, --out <file>             Output file (default: every-route.html)
   -p, --privacy-zone <spec>    lat,lng or lat,lng,metres (repeatable)
+      --no-auto-zones          Don't auto-hide frequent start/end points
       --min-per-place <n>      Skip places with fewer activities (default 3)
       --tolerance <metres>     Track simplification tolerance (default 6)
 ```

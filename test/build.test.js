@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { encode, decode } from '../src/build/polyline.js';
 import { haversine, simplify, trackLength } from '../src/build/geo.js';
-import { applyZones, parseZone } from '../src/build/privacy.js';
+import { applyZones, parseZone, fuzzZone, findFrequentEndpoints } from '../src/build/privacy.js';
 import { parseCsv, parseGpx, parseTcx, sportCode } from '../src/build/parse.js';
 import { buildScenes, clusterByStart } from '../src/build/scenes.js';
 import { inlineData } from '../src/build/html.js';
@@ -110,4 +110,74 @@ test('inlineData escapes "<" so data cannot close the script tag', () => {
   const html = inlineData('<body><!--DATA--></body>', [{ title: '</script><b>x' }]);
   assert.ok(!html.includes('</script><b>'));
   assert.ok(html.includes('\\u003c/script'));
+});
+
+// small seeded generator so the fuzzing tests are repeatable
+const seeded = (seed) => () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+
+test('fuzzed zones still hide the whole original circle', () => {
+  const rand = seeded(7);
+  const orig = parseZone('45,-122,400');
+  for (let t = 0; t < 50; t++) {
+    const zone = fuzzZone(orig, rand);
+    const angle = (t / 50) * 2 * Math.PI;
+    const pts = line(orig.center, [45 + 0.02 * Math.cos(angle), -122 + 0.02 * Math.sin(angle)], 200);
+    for (const seg of applyZones(pts, [zone], rand)) {
+      for (const p of seg) assert.ok(haversine(p, orig.center) > orig.radius);
+    }
+  }
+});
+
+test('cut ends spread over distance instead of tracing a ring', () => {
+  const rand = seeded(11);
+  const orig = parseZone('45,-122,400');
+  const dists = [];
+  for (let t = 0; t < 50; t++) {
+    const zone = fuzzZone(orig, rand);
+    const angle = (t / 50) * 2 * Math.PI;
+    const pts = line(orig.center, [45 + 0.02 * Math.cos(angle), -122 + 0.03 * Math.sin(angle)], 400);
+    const [seg] = applyZones(pts, [zone], rand);
+    dists.push(haversine(seg[0], orig.center));
+  }
+  assert.ok(Math.max(...dists) - Math.min(...dists) >= 150, `spread ${Math.max(...dists) - Math.min(...dists)}`);
+});
+
+test('findFrequentEndpoints finds a clustered start but not scattered ones', () => {
+  const act = (a, b) => ({ pts: [a, b] });
+  const home = [45, -122];
+  const clustered = Array.from({ length: 6 }, (_, i) => act([home[0] + i * 0.0002, home[1]], [45.1 + i * 0.02, -121.5 + i * 0.03]));
+  const found = findFrequentEndpoints(clustered);
+  assert.equal(found.length, 1);
+  assert.ok(haversine(found[0].center, home) < 300);
+
+  const scattered = Array.from({ length: 12 }, (_, i) => act([40 + i * 0.1, -100 + i * 0.1], [41 + i * 0.1, -99 + i * 0.1]));
+  assert.deepEqual(findFrequentEndpoints(scattered), []);
+});
+
+test('auto zone radius covers a group spread up to 300 m from its first point', () => {
+  const m = 1 / 111320; // degrees of latitude per metre
+  const home = [45, -122];
+  // The first point is the anchor; the rest are 300 m north or south of it. The
+  // median lands 300 m north, so the south points are 600 m from the centre.
+  const offsets = [0, 300, 300, 300, -300, -300];
+  const pts = offsets.map(o => [home[0] + o * m, home[1]]);
+  // Far-away other ends, spaced out so they never form a group.
+  const acts = pts.map((p, i) => ({ pts: [p, [30 + i, -100 + i]] }));
+  const found = findFrequentEndpoints(acts);
+  assert.equal(found.length, 1);
+  assert.ok(found[0].radius > 500, `radius ${found[0].radius}`);
+  const radius = Math.max(500, found[0].radius); // what the CLI uses
+  for (const p of pts) assert.ok(haversine(p, found[0].center) <= radius, 'endpoint outside zone');
+  // After the CLI's fuzz, every endpoint is still cut (zero jitter, the least cautious case).
+  const zone = fuzzZone({ center: found[0].center, radius });
+  for (const p of pts) assert.deepEqual(applyZones([p, p, p], [zone], () => 0), []);
+});
+
+test('player makes no network requests', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../src/player/player.html', import.meta.url), 'utf8');
+  assert.ok(!/<link[^>]*https?:\/\//i.test(html));
+  assert.ok(!/<script[^>]*src=["']?https?:/i.test(html));
+  assert.ok(!/@import[^;]*https?:/i.test(html));
+  assert.ok(!/url\(\s*["']?https?:/i.test(html));
 });

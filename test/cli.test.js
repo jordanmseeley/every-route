@@ -6,6 +6,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { decode } from '../src/build/polyline.js';
+import { haversine } from '../src/build/geo.js';
 
 const run = promisify(execFile);
 const cli = path.resolve('src/build/cli.js');
@@ -40,4 +42,26 @@ test('CLI turns a Strava-style export into one HTML file, honouring privacy zone
 
 test('CLI prints help and fails without an export folder', async () => {
   await assert.rejects(run('node', [cli]), err => err.stdout.includes('Usage: every-route'));
+});
+
+test('CLI auto-hides a frequent start point', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'every-route-'));
+  await mkdir(path.join(dir, 'activities'));
+  const rows = ['Activity ID,Activity Date,Activity Name,Activity Type,Elapsed Time,Moving Time,Filename'];
+  for (let i = 0; i < 6; i++) {
+    const file = `activities/${i}.gpx`;
+    await writeFile(path.join(dir, file), gpx(45 + i * 0.0002, -122));
+    rows.push(`${i},"May 1, 2025, 8:00:00 AM","Run ${i}",Run,1900,1800,${file}`);
+  }
+  await writeFile(path.join(dir, 'activities.csv'), rows.join('\n'));
+
+  const out = path.join(dir, 'out.html');
+  const { stderr } = await run('node', [cli, dir, '-o', out]);
+  assert.match(stderr, /Auto-hid \d+ frequent start\/end points/);
+  const json = JSON.parse(/<script id="routes" type="application\/json">([\s\S]*?)<\/script>/.exec(await readFile(out, 'utf8'))[1]);
+  for (const [, , pl] of json[0].acts) {
+    for (const seg of Array.isArray(pl) ? pl : [pl]) {
+      for (const p of decode(seg)) assert.ok(haversine(p, [45, -122]) > 500);
+    }
+  }
 });

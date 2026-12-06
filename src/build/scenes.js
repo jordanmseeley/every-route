@@ -32,10 +32,10 @@ export function centerOf(place) {
  *   [{ title, n, y0, y1, km, acts: [[sportCode, movingSeconds, polyline | polyline[]], ...] }]
  * Privacy zones are applied before anything else, so hidden points never reach the output.
  */
-export async function buildScenes(activities, { zones = [], tolerance = 6, minPerPlace = 3, nameOf } = {}) {
+export async function buildScenes(activities, { zones = [], tolerance = 6, minPerPlace = 3, nameOf, rand = Math.random } = {}) {
   const prepared = [];
   for (const a of activities) {
-    const segments = applyZones(a.pts, zones).map(s => simplify(s, tolerance)).filter(s => s.length > 1);
+    const segments = applyZones(a.pts, zones, rand).map(s => simplify(s, tolerance)).filter(s => s.length > 1);
     if (!segments.length) continue;
     prepared.push({ ...a, segments, km: segments.reduce((d, s) => d + trackLength(s), 0) / 1000 });
   }
