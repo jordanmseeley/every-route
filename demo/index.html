@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Every Route, Replayed</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@300;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, nocturnal, ambient; it sits in the background of a room.
+   IDEA: a long-exposure night photo. Every route is a light trail; repeats burn hotter.
+   PICTURE: the whole screen is a density heatmap, coloured from deep blue through orange to white.
+   COLOUR and TYPE: near-black ground, one heat ramp; Archivo light.
+   LAYOUT: full-bleed canvas, a small caption bottom-left, a heat key bottom-right. */
+:root{color-scheme:dark;--bg:#04060a;--ink:#e9eef2;--dim:rgba(233,238,242,.55)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:15px/1.4 Archivo,system-ui,sans-serif}
+#stage{position:fixed;inset:0;transition:opacity 2.4s ease}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 50%}
+#glow{filter:blur(7px);opacity:.75;mix-blend-mode:screen}
+#heads{mix-blend-mode:screen}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6) 100%)}
+#hud{position:fixed;left:max(4vw,20px);bottom:max(4vh,20px);transition:opacity 1.6s ease;pointer-events:none;max-width:70vw}
+#hud h1{margin:0;font-weight:300;font-size:clamp(26px,3.6vw,48px);line-height:1.05;letter-spacing:-.01em;text-wrap:balance}
+#hud p{margin:.45em 0 0;color:var(--dim);font-size:clamp(13px,1.15vw,16px);font-weight:500}
+#live{font-variant-numeric:tabular-nums}
+#key{position:fixed;right:max(4vw,20px);bottom:max(4vh,20px);color:var(--dim);font-size:13px;transition:opacity 1.6s ease;pointer-events:none;display:grid;gap:8px;justify-items:end}
+#ramp{width:180px;height:6px;border-radius:3px;background:linear-gradient(90deg,#0d2a6b,#2f6bff,#ff7a1a,#ffd34d,#fff)}
+#ramp-l{display:flex;justify-content:space-between;width:180px}
+#dots{display:flex;gap:14px}
+#dots span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#dots i{width:7px;height:7px;border-radius:50%;display:block}
+#tip{position:fixed;top:18px;left:50%;transform:translateX(-50%);color:var(--dim);font-size:13px;transition:opacity 1s;pointer-events:none;white-space:nowrap}
+#msg{position:fixed;inset:0;display:grid;place-items:center;color:var(--dim)}
+body.idle{cursor:none}
+body.idle #tip,body.clean #hud,body.clean #key,body.clean #tip{opacity:0}
+@media(max-width:600px){#key{display:none}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="heat"></canvas><canvas id="glow"></canvas><canvas id="heads"></canvas></div>
+<div id="vig"></div>
+<div id="msg">Loading routes…</div>
+<div id="hud"><h1 id="title"></h1><p id="sub"></p><p id="live"></p></div>
+<div id="key">
+  <div id="dots"><span><i style="background:#ffc46b"></i>Walks and hikes</span><span><i style="background:#ff6a4a"></i>Runs</span><span><i style="background:#7fd4ff"></i>Rides</span></div>
+  <div id="ramp"></div>
+  <div id="ramp-l"><span>Once</span><span>Hundreds of times</span></div>
+</div>
+<div id="tip">Click for full screen · → next place · H hides text</div>
+<script id="routes" type="application/json">[{"title":"Demo neighbourhood","n":370,"y0":"2021","y1":"2026","km":1551,"acts":[["w",2575,"kfztGdgwkV?fYeEB?{GaiADCmYoQEAxGt@Bf`BA"],["w",2060,"kfztGbgwkV?meAsQ@Bat@nQ?AmYeE??hnCBnEbE@"],["w",2745,"mfztG`gwkVDuqBgED?}s@AnfDdE?"],["w",2220,"mfztG~fwkVDrnAuQE@nP@y_BlQ?"],["h",2180,"mfztGbgwkVB_t@hKD?kYeEE@fnAgEB"],["w",1755,"ifztGdgwkVCkYtQG?mPkEA@wGjK?@z_BgEC@yj@qQC"],["h",2268,"ifztGbgwkV@zGop@?CwP}c@BCpPBuGluAC"],["h",2402,"ifztGdgwkVCjYdE@B_HhKF@_t@wWEClb@fE?"],["h",3235,"mfztGbgwkVcEB?lPvIF~q@A?wPqv@?"],["w",2263,"kfztGfgwkV?tGmQ??fk@rWG@enAfKEBnYsQ@"],["w",2552,"kfztGfgwkV@yGjKA?bb@nWDDoYcd@A"],["w",3142,"mfztG~fwkVfEFAnq@BfA~ABjHCCys@oQA"],["h",2270,"kfztGbgwkV@}j@s{AE?wGAzs@r{A?"],["w",2149,"kfztG~fwkVgKDArGij@D@lPeVFm_@E@iYbnBA"],["w",2749,"ofztG~fwkV`cA?@|G?wG_cAA"],["h",1813,"ifztGbgwkVCmYy|@?@lYx|@?"],["w",2662,"mfztG~fwkVmQ@AjY}]DDrPyWA?cb@dEAClPhED@oYt|@?"],["w",2233,"ifztG~fwkVA{s@wW??mCBs]tWECuGuW@@``BtWE"],["w",2706,"mfztG`gwkVAkYkQA?~s@`EBDuYfK@"],["w",2112,"ifztG`gwkVCv|@zWCA{_BlQABnb@ij@C"],["h",3076,"ofztGdgwkVpQ@?ck@tWAB`k@gj@?"],["w",1686,"ifztGbgwkVeEBA{|@aE?Alb@`EC?ib@oW@Ar|@x]@"],["w",2729,"kfztG~fwkV?t|@sCHkY?Fw|@v]C"],["w",2900,"mfztGbgwkVeEC@nb@hKA?mb@hE?mKB"],["w",2778,"mfztG`gwkVBtPvWCCsGgE?Bmb@bEB?qPnQABnYeE?@}GdKBAnYip@C"],["h",3192,"ifztG`gwkVoKB?}hB}c@F@yGAjqBjp@@"],["w",2219,"ifztG~fwkVv|@F?nPbEB?rP_^GBeb@ad@@"],["w",2140,"kfztGbgwkVAqPaE@?ck@`d@?Ct|@y]A"],["w",2678,"ifztG`gwkVoKBBqPsQ?@uYtW?@bk@bE@"],["w",2526,"ifztGfgwkVCnqBmv@@?wqBnv@@"],["w",1578,"mfztG~fwkVB`HpWE@ws@tv@GCbk@goAB"],["w",3097,"kfztGfgwkVBxGwv@E@ak@qCCaMH@`b@biA@"],["h",3099,"mfztGfgwkVAak@fVGbSFA~j@ej@A"],["w",2024,"ifztG~fwkVpW?@gb@}]F@vGbECBgYAvs@"],["w",3031,"mfztGfgwkVdE@?pGiKDAfYcE?@lYmK?@xGz]@AoeAcE?"],["w",2663,"ifztG`gwkVioA??tP_^D@_HfEB@_HzgB@"],["w",2907,"mfztG|fwkVhED?}s@bE@AlnAbEG?ss@@dYoQB"],["w",2488,"kfztGbgwkV?xs@cE?CsGvWGByj@sQC"],["h",3192,"mfztGdgwkVxWCE{GcEF?wPjK@ApPyc@?EtGfEB"],["h",2568,"kfztGdgwkVAozB@lzB"],["w",2523,"mfztG~fwkVu]FGqYt@Crh@@?pYiKA"],["w",1771,"gfztGbgwkV}]@CfYjKD?sYdj@@DuGAzGwWC"],["w",1896,"mfztGdgwkVBrPt|@@@bnAfK@BmYgEBAoeA{bAC"],["h",3108,"gfztGbgwkVoKCAkfDdE@?`dDDnA`EC"],["b",4936,"kfztGbgwkV??"],["b",5018,"kfztGbgwkV??"],["b",6701,"kfztGbgwkV??"],["b",6163,"kfztGbgwkV??"],["b",6503,"kfztGbgwkV??"],["b",3618,"kfztGbgwkV??"],["b",7053,"kfztGbgwkV??"],["w",1604,"mfztGfgwkVAhYoW?CyG|]B?db@oQ@A_t@jK?"],["h",1724,"kfztGfgwkVhK?@nP}bA@@~vAEyhBtv@B"],["w",1769,"ifztGbgwkVA`k@gE?@qYsWBEpPvQD?yPfKA?oP"],["w",2234,"mfztG`gwkV?hb@mQ?@wPjQ?@oP"],["h",2060,"mfztGbgwkV?uGlKEAnnAsW?A{Gqv@E?q|@|bA?"],["w",2599,"mfztGdgwkV@qPo@EsCBAtPw|@E@u|@iE@@v|@biAA"],["w",2123,"mfztGbgwkV@ys@yW@?ts@xW@"],["h",2871,"gfztGdgwkV}|@@?weA}]D@jeAt{A@"],["w",2959,"mfztG`gwkV?ak@|]B?}s@wWC@cb@qQAAbcClKB"],["w",1838,"gfztG`gwkVEuG{]@?{GpQA@}G?tYhKC"],["w",1974,"kfztGfgwkVnv@?BsY|OAzL@@rYouAC"],["w",3238,"mfztGbgwkVBkYpQ@AvGdj@EAw|@AlnAs|@@"],["h",2556,"ifztG`gwkVwv@?@mYAlYtv@@"],["h",3156,"mfztGfgwkVjj@A?uPkEB@{G@fYad@B"],["w",2227,"ifztGbgwkVbE@AnYs|@?Aak@`EE?tPjK?@qY?pY`d@?"],["w",1799,"ifztGbgwkVE}s@tCCr@FAzGpp@G?rPkE@@uGej@EAnb@cEC"],["w",2826,"ifztG`gwkVAsPgK@?qPtWEEkPjKG?~s@sW?"],["w",1641,"mfztGfgwkV{c@I?iPhQE@tPpQ?"],["w",3029,"ifztGfgwkVCrGdd@@?p}CCifD_d@A"],["h",1688,"kfztGbgwkV@oYwTAkN?@xPkK@@tGhp@?"],["w",2539,"ifztG~fwkVgE@A``BDa`B`E@"],["w",2397,"ifztGfgwkV`u@Gj@F?xG@aHqv@B"],["w",3227,"kfztGfgwkV?rG_d@A?{j@_d@?Efb@diAA"],["w",2070,"kfztGdgwkVqQC@gYbECAdb@kp@D@lYAmb@x|@@"],["w",2396,"kfztGfgwkVAyGtv@E@sPsv@@AlY"],["w",3235,"mfztGdgwkVrQ?C{s@xW?@yP`E@BreAop@A"],["h",3090,"ifztGfgwkVAqeAfEA?qYlQ@@xPiK?E`nAgKB"],["w",1992,"ifztGdgwkVCwPeEB?tPcEG?xPeE@BhqBrWB?icCeEB"],["w",1503,"gfztGbgwkVjQ??tGpQF@mYdEGjQ?@rPw|@B"],["w",2394,"mfztG`gwkVjKD?yPaE@C_t@kKF?tGcECBmY?bwAfKB"],["w",3135,"kfztG~fwkVeEBCkcA@qeABaAbECBs|@CviE"],["w",2308,"kfztGfgwkVmp@G?eYpQI@vYx]C"],["w",2365,"kfztG`gwkVA`HhEI?dwAy|@DAc`Brv@@"],["w",3170,"ifztGfgwkVCneAeECBoYaMAmC@ExPoWCCzG@ueAjp@B"],["h",2974,"ifztGbgwkVdE??pP`ED?bnAgE?By_BeEA"],["w",1893,"mfztG`gwkV?leAdEF?}Gw]BAv|@sWCCvG?icClp@B"],["w",1868,"gfztGdgwkVEvGnQ@DnYkKCCmeAAdb@aE?"],["w",1532,"mfztGbgwkVApYtQEAlYsv@BAys@dd@C"],["w",2806,"kfztGdgwkVgE@?sYeEAB|Grv@A?nPij@D"],["w",3131,"ifztG~fwkVvWA?ak@nW@?yG@`t@kp@A"],["w",2167,"ofztGfgwkVB`b@sh@FwFIAuGgK??qYt|@B"],["w",2216,"mfztGfgwkV@xGop@C@`k@cE@CxGDu|@nv@A"],["w",2073,"ifztG~fwkV?gYzn@Gl@D@pYmp@C"],["w",2941,"ifztGbgwkVz]@AwGsQG?yGBvPkK?"],["r",1851,"mfztG`gwkVBdiAyGE@wW{r@DA}kDoG@ClKtG??~mBp{@@"],["r",2127,"gfztGbgwkVExWra@E?zaBjPGCyrC{XG@tW_YB"],["r",2550,"kfztG~fwkVpGDBad@vr@@@p|@ej@?@bd@kdAE?aiAnPD?}hAkj@A@yW?`nBxlA@"],["r",2269,"ifztGbgwkVCmuA`s@AEx|@{lABDtWd}DCCjp@Bop@icDB"],["r",3088,"mfztG~fwkV?hKgPD?}c@}X?@`d@iPCAmKePB?iKs{@G?~|@p{@EBr|@CymBxlAC"],["r",2303,"ifztGdgwkVAuWgP?Cy|@ePDAuWgPCAnWcj@D?cnBCjdEd~AB"],["r",1973,"ifztG~fwkVCaKp{@?@}W`dA@@kKjP@Akp@{r@?@dsCCop@a~A@"],["r",1976,"ifztG`gwkVtfBB@cd@xr@B@bp@fPFAvWadAAChKma@C?euAfP?AyWcj@E?||@ij@A"],["r",3077,"kfztGbgwkVgj@CAyc@lP?EkKddAEDo|@hPA?gzBij@I?pK|XE?hp@pGDB{c@dPI?`qEcdAC"],["r",2213,"ifztG~fwkVij@FAqzBqG@A~c@yX@@fzBrc@FvVI@czBfdAI?luA_s@B"],["r",2825,"mfztG`gwkV}XAApKp{@?BcsCwGEBiKpa@@?dsCq{@A"],["r",2353,"ifztGbgwkViP??ouAhPB?gsChP?CviFgPC"],["r",3011,"ifztGdgwkV`~AE?_iArGB@_nBrGCC{c@rGE@f}E_xBA"],["r",2170,"kfztG~fwkVAad@lPBEjKr{@A@_iAfP@?kzBtGEAj}EwfBC"],["b",6596,"kfztGbgwkV??"],["b",6605,"kfztGbgwkV??"],["b",3868,"kfztGbgwkV??"],["b",5269,"kfztGbgwkV??"],["b",5911,"kfztGbgwkV??"],["b",7143,"kfztGbgwkV??"],["b",5694,"kfztGbgwkV??"],["h",3210,"gfztG`gwkVE~G|]EBlnAkEA@rPAuhBsWA"],["h",2305,"mfztG`gwkV@lnAsQA@mPqv@E?s|@biAA"],["h",2565,"kfztGbgwkVdE@AmeAvWG?oP`E@FfCAhCkEBFzG~i@?@{G?fnAaiAB"],["w",2379,"ifztGdgwkV?hb@op@@AsP_d@G?uPnuAB"],["h",3043,"mfztGfgwkV?nPrQ@CrGrQ?@ak@?tPcd@@"],["w",2941,"kfztG~fwkVAzP`d@A@_uA@jcAcd@A"],["w",3070,"mfztGfgwkV_EAEc`BkQ?A}s@cd@H@ptCv|@B"],["w",2030,"mfztG`gwkVxW@A{s@kp@?Azs@vW?"],["w",2824,"ifztGfgwkV~DCBfk@hN?nm@CC_k@{bAC"],["h",1547,"mfztGfgwkVAuPgoAA@gb@|]?Cxs@np@@"],["w",2594,"ifztGbgwkVbEC@qGlQGAyj@qQA?vs@aE@"],["w",3183,"mfztGfgwkVoQA@sPl@CvCD?hPiEF?}_B@v_BpQB"],["w",1902,"kfztGfgwkV?pP}]@@lYfKG?fk@@ewApQ?"],["w",2178,"kfztGdgwkVsWAEqPy]@@{PAnb@rv@C"],["w",2813,"kfztG`gwkVCkeAeK?@neAfKA"],["h",3120,"kfztG~fwkV?yGgKDEkb@dd@??qPtWC?uGeE@AjeAej@@"],["h",3073,"mfztGbgwkVzWAErPqQ@DxGn@Dh\\C@qYcd@@"],["h",2019,"ifztGdgwkVrWEAiYtQ@ApPjp@C?xGo@DczAA"],["w",1761,"kfztGfgwkVyWGBiYvWCCfcCbBD`BCBwhBgE?"],["h",1762,"gfztGbgwkVEjb@pQEAsGtQA@kCC_^mKA?jk@@kb@uWA"],["w",1799,"kfztG~fwkVAss@kQECoY?blA@fAnQ@"],["w",2556,"mfztGdgwkVBrG{|@@@neArQAEenAhj@?"],["h",1665,"ifztGfgwkVCbzBgKFAvGsWEAecC`d@B"],["w",2255,"mfztGdgwkVcEAAvPgKG?yG}]@@uGjp@A"],["w",2159,"mfztGdgwkVjK@A~a@jEB?eb@x]@mp@C"],["w",3135,"kfztGbgwkVkKC?kP`ECBtGqQ@?}s@qWFCp|@lp@?"],["w",1764,"kfztG~fwkVkKBBhYfKFAnPk@BePE?{j@rQC"],["w",2431,"kfztG~fwkVfE@?gb@yWDBoYhK?Cp|@fE@"],["h",1507,"mfztGfgwkVDdb@qKA?uRB{EhKDAs|@@vs@"],["h",1897,"gfztGdgwkVGu|@xW?@kb@dj@B?|_B}bAA"],["h",3205,"kfztGfgwkV@ocCeEDEiLBrpCdEC"],["w",1781,"ofztG`gwkVDeb@gEC?jnAmQDEgk@xW@"],["w",2615,"kfztGdgwkV?vGip@CCgYqQEAsPcE?Dfb@~hAB"],["w",1572,"ifztGfgwkVfj@EEgYoQGBtYwWC"],["h",2741,"mfztG~fwkVBqPdj@??lb@@uPij@A"],["h",2706,"ifztG`gwkViE?Du|@lQA@lYbE@@vGx]@?mPAxj@kp@B"],["w",1808,"gfztGfgwkVuuAC@oPtQAGsYfEB@}G@bt@t|@C"],["h",2500,"mfztGdgwkV@zGfE?CyPsWACqG`d@ABlPqQB"],["w",2365,"kfztG~fwkVfKBDlYaMBmCE?cb@EtGfE@"],["w",1553,"mfztGdgwkV@pPcE?Cdb@zWDEqYdECD{j@hK?EyG?hY}c@@"],["h",2780,"kfztG`gwkVdj@ABlb@iE@mQG?ak@A|GoQ?"],["w",1709,"ifztGdgwkV?{GdYAtID?vG_ECCeb@mv@AElb@xWC"],["w",2644,"ofztGbgwkVjKC?sPy]?BtPdKB?zG?{GfEA"],["r",3022,"mfztG`gwkV`s@?AsWnGCBep@dPBDjp@bdAGAgp@na@?AqKBnuAqtD@"],["r",2580,"mfztGdgwkV?zc@t{@ACjKma@BEbiAma@?Aed@na@A@dd@}XE@jp@AskD"],["r",1948,"ofztGbgwkVknEA@lKgdA?AjKBsWrsGC"],["r",1893,"kfztG`gwkVsa@C@jnBpGAAtWoa@A?huAfdADCjKlPACmp@uGB@exDgPA"],["r",2769,"ifztGfgwkVrGCCxWjj@ACkK~r@C?{c@pGC?puAta@C?hK~@DpE?BiiAwzCB"],["r",2356,"mfztG~fwkVBsWbP@ByWky@?gAFDtWmj@EDxWvXEBuWvlA@BgKij@?@xWtGCEx|@Dkp@dPC"],["r",2365,"ofztG`gwkV?sfCulA@Aw|@|XC?wWra@?AlKaj@B?gd@tr@?@~uFtGA"],["r",2338,"kfztG`gwkVAfK|X@Blp@yG?DmKxX@Bl_DgPBEvaB~X?Acd@jPCzXD@xc@ua@F?qK~XD@cgHouAC"],["r",1893,"ifztG~fwkV?gKpa@C@mWuGCAcd@iPFAoKjj@@CsdE@zzG{r@B"],["r",3180,"ifztGfgwkVCn|@hPBAhp@bYCAoWna@ABgKpa@CCnK~XG@fd@qGGGgKqGDDoKcYB?}W}X@?diA|X@?csCa~AA"],["r",2809,"kfztGdgwkVAdKhP??xW~r@?AiK|X?@zhAej@AEk|@qa@AAed@{X@BhK?gKpGA"],["r",2951,"gfztG~fwkVbdA@?sbAAkEidAB@p|@qa@?AhKta@@"],["r",2357,"kfztG~fwkV@fd@}XAAcd@o{@AA|fCvGECfd@cj@?Ao_Dr{@CEcKr{@C"],["r",2751,"mfztGfgwkV@eiApG@DxWxXE?jp@qGACvW`YAApp@fPCAdKqGD?juAgP@?qKidA?BqWna@B@{fCsG?"],["b",3859,"kfztGbgwkV??"],["b",6955,"kfztGbgwkV??"],["b",6263,"kfztGbgwkV??"],["b",6830,"kfztGbgwkV??"],["b",3746,"kfztGbgwkV??"],["b",6888,"kfztGbgwkV??"],["b",6421,"kfztGbgwkV??"],["w",1812,"ofztGdgwkV?uPbd@ABeb@gE@?ib@eECAdwAsW@"],["w",2807,"ifztG`gwkV?pqBkj@D?eJBsfBdj@B"],["w",2735,"ifztG~fwkVsv@??iYmuACCtYbmCC"],["h",3146,"kfztGbgwkV?db@_d@@@rP`ECAxGAs|@~]@"],["w",2721,"gfztGdgwkVnQECfk@dECBtPpW?Bq|@op@C"],["w",1828,"ifztG~fwkVCfk@`^CGck@w]B"],["h",1942,"ifztG~fwkVC`k@bE@Bgb@ad@B@oY?pPx]@"],["h",2260,"kfztGbgwkV@nYnQE?sGeEECxR@bi@dEABonAsQB"],["h",2521,"ifztGbgwkVAqYbEFBlYkj@EDbt@C}s@`d@C"],["h",1689,"mfztGhgwkVnQI?sGw|@?@pPrWADuGlQA"],["w",2701,"mfztG~fwkVB`k@op@D@tGCys@np@?"],["w",2019,"ifztGbgwkVCvGfEB@bwAjKB?a`BsQA"],["w",2285,"mfztG`gwkV@vGkKDAlEBzRlKAEvPx]AFoNAkd@}]@"],["h",1791,"ofztGbgwkVfEC?mYdV?n@BBdA?~_@a^BDyPaB?mHB?xPfEEAyGfE?"],["h",2257,"mfztGdgwkVBhnAeE@C}GBmeAbEA"],["w",1526,"mfztG`gwkV?zGiK??bk@~c@??~j@`^ACyGiKD?kwAgj@B"],["w",2414,"mfztGfgwkVgKG?mP{|@@ByGs@CqgA@?nYfsCC"],["w",2158,"mfztG`gwkVbiA@?tG{]F?jP?gYej@A"],["w",2142,"mfztG~fwkVB``BoK??uGaEC?dk@?icCnQ?"],["w",2937,"kfztGdgwkVmQ@C_HwWD@oYkQGqQ@Cdb@hoAD"],["h",2285,"ofztG`gwkVsW@Du|@}]BCv|@rv@E"],["h",2191,"ofztGbgwkV_E?CpPhE@?inA~DE@eY?~vAcE@"],["w",2290,"kfztGdgwkVhKEBeb@rIC|FDAlY`E?@nP|]FC_H{bA@"],["w",2094,"mfztG`gwkVBrYcd@GBxP|D@@xGnQC?nY@gnAjKC"],["w",2050,"gfztGfgwkVE_t@jp@@?{s@@vhBkp@A"],["w",1625,"ifztGbgwkVfp@?Dbb@|LFtIA@gb@eiAA"],["h",1658,"kfztGbgwkV?hYy]@AsPmK?@~j@q@HsCE?{s@lp@?"],["w",1692,"ofztG`gwkV@vGaEFCv_B?qhBfEC"],["h",2396,"ifztGbgwkVad@@@_Hfp@B?vGiK@"],["w",1976,"mfztGfgwkV?_H_iABAuP{]CAlY`hBB"],["w",2045,"kfztGdgwkV@jnAqQCAuGhECEmeAlKA"],["w",3291,"ifztGbgwkV}bA@CyP||@DAlPbEB"],["w",2824,"ofztGbgwkV@{GpQD@ek@bEE@tPbEA?`t@uW@@uPgE?"],["w",3037,"ifztGbgwkV_cACAkPr@E~O?AnYpQCAsG|]A"],["h",3127,"ifztGdgwkVElPpK@E|GnKECpb@y]C@y|@bE@"],["w",1926,"kfztGbgwkVkp@BClPbd@FBwPfKA"],["w",2446,"gfztG~fwkVCxPcu@@m@G?qGgKC?xGbKBByPpv@@"],["w",2228,"kfztGfgwkV@lPoQAA}j@gKBGbb@tQ??uGiKCrW?"],["h",1819,"ifztGbgwkVCuGnQGDjLC|TsQB@inAbECDjCCpCeE@@|j@"],["w",2973,"ifztGbgwkVyWC@fb@hKHBmb@fK?"],["w",1765,"ofztGfgwkVfiA?@uPfK?@tPiKCAxs@@us@eiAC"],["w",1888,"mfztG`gwkVaEA?sGfKA?bk@`S@`PCAib@ej@@"],["w",2886,"mfztGfgwkVBuPv]CBoPlQA@xs@fKB@lY@_k@y|@C"],["r",2506,"kfztGbgwkVpG?@muAtGD?fuArGE?pKzr@C?t|@wGD@mKdj@CBcp@zlAG?aKi}DC"],["r",3084,"ifztGfgwkVij@CBdsCrGAEhKwr@ACk_DpuA?"],["r",2031,"kfztGfgwkV@lWsuA@@lp@ra@@A|c@tG@?gKb~AIAsaByr@@"],["r",2034,"ifztGfgwkVdPA@gd@{X?AiKl{@F?wWfj@EBfiAua@A@nWwa@BDjK~@DnEIBwc@sa@C"],["r",2999,"ifztGdgwkVCxc@qa@FBkKzXEAmuAzlADAwaBcj@CEpKtGEDdB?|oCua@@"],["r",2309,"ifztGbgwkVCqaBm{@C?wWhsAA`AD?hKfdA@AszB@tiFc~AC"],["r",3268,"mfztGbgwkVA{c@xGGCjKzr@@?`d@wX?A}hAo{@EEtWhj@B?tWePCCwaBvG??ad@uGA?jKfPD@rfCiP@"],["r",2013,"mfztGfgwkVByaBkj@@B}|@uG@AluAgj@CDezBhPAAldEvlA?"],["r",3145,"ofztG~fwkVBzWna@E@hKfj@B?taBcj@BA|c@hP@?mKpGDBu_Ds{@B"],["r",2949,"mfztG`gwkVmoBD@mp@vGA?wWaY?@gKra@C@hKvXF@sWjEIf[H?~mBpGCBuWCjK~X?"],["r",1880,"kfztGbgwkV@fKbdA?@|WjuAG@pp@}XE?mKq{@@AdiA{r@@?n|@AypEePB"],["r",2504,"ofztG~fwkV~fBHErWvGE?g_DuGAAjKsGEBrp@kPABhKgdAACr|@qG@"],["r",2276,"mfztGfgwkV}r@AD~hAzqC@Axc@yXD?r|@_s@C?mkDePE"],["r",2104,"kfztG~fwkV_YDDlp@q{@C?ip@aYA@kKgj@B?waB@bnBpzCC"],["b",6836,"kfztGbgwkV??"],["b",3656,"kfztGbgwkV??"],["b",5546,"kfztGbgwkV??"],["b",3741,"kfztGbgwkV??"],["b",4585,"kfztGbgwkV??"],["b",6180,"kfztGbgwkV??"],["b",7177,"kfztGbgwkV??"],["w",2188,"ifztGbgwkVy]AAdb@qQ@?sGdEEClb@{]E?qPnKAE{j@z|@C"],["w",3026,"mfztG~fwkV{bA@?wGhj@??yGArPtW?"],["w",2683,"mfztGbgwkVAak@_ECAvGo@Hmb@GC|GcEACvPDxGhp@A"],["w",1863,"ifztGfgwkVcE?Cak@kKA?yPoQ@AhwA?mYbd@C"],["h",2873,"kfztGfgwkVu|@ECxGhE??ib@{]DCyG?bb@nuA@"],["h",2450,"kfztG~fwkVz|@?Aus@Ats@w|@B"],["h",2545,"kfztG`gwkV?jnAy]CCcnA|]A"],["w",1868,"ifztG~fwkV?qP|]BA}GjQClKHClYhEG?uG@|G_cAC"],["w",2267,"ifztGbgwkVdj@?@oP_cAEAsGdEC@hYnQB"],["h",2751,"gfztG`gwkVoK@@oYmKA@x|@fj@@?mb@qQB"],["w",1883,"kfztGfgwkVC_Hu|@A?iYsTEcBBDzGkKC?tYvaBC"],["w",1821,"kfztG~fwkVlp@?AxGbED?zGvWG@cA?c`@sWBCpY@yGsv@C"],["w",2991,"ifztGfgwkVAfYbED@sYvW@As|@@v|@}]C"],["w",1680,"ifztGdgwkVCrPoC@gY?A{GkK@?{G_iA@ftBC"],["w",2610,"mfztGbgwkVxW?CgwAzW@ArYiKE?t|@cd@@"],["w",2678,"mfztG~fwkVmv@A?zPnW?DsP`E@BrGAwGtW?"],["h",3079,"ifztG`gwkVApP`iAB@qPciAA"],["h",2002,"ifztGfgwkV_^?Ba`B?x_Bx]B"],["h",2123,"gfztG`gwkVlQB@}s@}]?@oYhK@CrPaECClLDfo@`EB"],["w",3223,"ifztG`gwkVCwG_ECCrYaEAE{Gz]F?|j@uWC?ys@fE?"],["h",2197,"ifztG~fwkViEFAaH_E@A|GrQCCak@?bk@cE?"],["w",3279,"kfztG`gwkVpQBC_HdEB?nPeE@?rP?mYmQ@"],["w",3206,"ofztGfgwkV_d@A@rPpv@C?ieAn@GtCBB~s@yWC"],["w",2903,"kfztG~fwkVad@FC~a@bBF`BABqYy|@B@xG@sPp{AA"],["h",3035,"ofztGdgwkVFt|@sv@@C~a@Aw_Btv@A"],["w",3203,"ifztGfgwkVz]?ClPdE??nnABe`Bcd@B"],["w",1671,"ifztGfgwkVC`b@nKBCwGgEGBdt@?knAeEC"],["w",2214,"mfztGbgwkV?_`BnQC@zPmv@AGhcAB`J`d@A"],["h",2589,"ofztGdgwkV@pP`d@@?hb@aEG?vPdKADoeAij@@"],["w",3239,"ifztG`gwkVuv@D@sPrW?BrPx]C"],["w",1762,"gfztG`gwkVmKAApYlKBC{PqQB@sPcj@BC}s@?n|@x|@B"],["w",1873,"ifztGfgwkVoKC@gb@gEBD_H~hAB?ek@BdwAuv@?"],["w",2027,"ifztG~fwkV?yGeEB@pPgj@B?lPdEBCek@cj@@EpPpuAB"],["w",1894,"ifztG`gwkVcEB?jzBqK@DkzBlQC"],["h",2894,"kfztGdgwkVAzGtQEAak@|LCxIHA`b@gj@@"],["w",2809,"mfztGdgwkVDwG~i@?BdYfK?B|PuWAC|j@DmnA_^B"],["w",1548,"mfztGfgwkVy]??heAdEAC`t@|FBvIE@izB`EA"],["h",2555,"kfztGdgwkV_d@E?peACmeAbd@?"],["h",3296,"ifztG~fwkVhKF@oYhKG?yGoQ@?gYsQAAw|@cEC?lzBpQB"],["h",2475,"kfztGfgwkVuW?C{GpuA@AqYoQA?lb@ej@C"],["h",1592,"ifztG`gwkVAcwAcE?@sPiE?BpYjQ@@hnAeEC"],["w",2413,"ifztGbgwkV?enAkHEcBBBjnAhKC"],["w",2717,"ifztGdgwkVArGmKBDqYlQB@sPkKBCbb@fE?"],["r",2198,"ifztG`gwkVAzWsGGAtWej@D@xfCp`CEBeuAra@CEuaBioBA"],["r",2983,"ofztGdgwkVgP@?esCr{@@?~mBzXAAnp@tGA@r|@qGB?ip@qa@ECrWBkp@ua@B"],["r",2524,"kfztG~fwkVAbiAcj@?Afp@{X@ArWfj@D?esC|X@"],["r",1976,"mfztGfgwkVoGG?wc@pa@G?f}EjuACAdd@Bc}EmoBA"],["r",2725,"kfztGbgwkV@ciAdP@?izBsa@E@yhAbj@C@kK?~zG{XC"],["r",2327,"ifztGfgwkV?|wDp{@D?zc@as@D?_bBsGF@fK~XCA|aB?uiF}X@"],["r",2485,"mfztGbgwkV@fK~XFAp|@gPECxTD~AhPCCkWra@?AgiAePB?hKrG@Eqp@bYF@bKuGFAxc@dP@Bn|@s{@BAaiAyX@"],["r",2851,"kfztGfgwkVAlzBej@E?gp@~X??cd@rGB?giAs{@?DlKwG??cd@_Y@@x|@vfBA"],["r",2043,"ifztGfgwkVdPG@mWhPGCxW~X?@vWp{@AA|uFCunG}wB@"],["r",1937,"ifztG~fwkVbj@@BoaBcYG?ukDva@@Exc@vGD?mK|XD@ciAsGAA|_IylAA"],["r",3159,"mfztG`gwkV@|hAuGF?n|@~XBAvaB~r@BEzhAsGBBssHq{@?"],["r",2341,"ifztG`gwkVkPFAuK~XFBdKEfKyXB@bd@pa@?E|wDsG?DxWoPAD~c@nGBBfKsa@?CmbDBepCpa@B"],["r",1945,"ifztG~fwkVp{@FCad@oa@C?fKtG@?ruAlGEDjKvr@EAcKlPECyc@lP?ChK@}c@u`CC"],["r",1963,"ofztG~fwkVDcp@fiCG?v|@m{@AEjuAgPDBjKtG@?zhAbPBBbiAdPGB_bGyfBA"],["b",4896,"kfztGbgwkV??"],["b",6514,"kfztGbgwkV??"],["b",4782,"kfztGbgwkV??"],["b",6277,"kfztGbgwkV??"],["b",5668,"kfztGbgwkV??"],["b",5617,"kfztGbgwkV??"],["w",3007,"mfztG~fwkVByGjQBB_HcEDA{GpQ@CpYy]C"],["w",2365,"ifztGfgwkVEuPoQCDck@lv@@?nYaEA@lb@_^C"],["h",2563,"ifztG~fwkVej@B?db@rWDfECCcb@jKC"],["w",2920,"mfztG~fwkVjKF?{Pz]FBrG~DD@vGkp@A"],["w",1903,"kfztG~fwkVdE?Bx|@yW?C{GaED?et@tWD"],["w",2110,"kfztGbgwkVAu|@cECBak@C|hBdEA"],["w",1894,"gfztG`gwkVhKAA{j@hKAArP{]@@rPjK?AkYbE?D`b@mK@"],["w",1998,"ifztGfgwkV}bAGzbAB"],["w",2787,"mfztGbgwkVkp@?AmYnK?EreAtQA@zGkECBws@tWC"],["h",2060,"ifztGdgwkVCoYov@@@rGkEF@pGcEB?zs@?}j@|bAC"],["w",2016,"ifztGbgwkV?yGsQ@?kb@aEA?}s@mKD@bb@mKA?wG@peAjp@@"],["h",2043,"mfztG`gwkVeKDEgW?eAlKG?oY?`t@"],["w",1944,"ifztG~fwkViE??kPpQA@zGsQ??rGlK?eE@"],["w",2872,"mfztGbgwkV?gk@dEF?onApQA@nzBwW@"],["h",1724,"mfztGdgwkV@_HmK??sP_E?Cbk@dEA@}@CwEaE?Akb@bE?@tYjKC"],["w",2318,"ifztGbgwkVA{GmK@BuGcEAAyGwWCAnYhj@?"],["h",1722,"kfztGfgwkVCknAbd@CB{GsQ?AfwAmQ?"],["h",3261,"mfztG`gwkVjEAAcb@iE??ck@jKDBfYqQACxGm@Fsb@E?bk@hj@?"],["h",2349,"ifztG`gwkVcEBCuPrWA@yGtWD?bb@qQC@yGuWB"],["h",2793,"mfztGdgwkV@yGdE@@hYdEB?ek@mKB?xGfECA}j@@n|@gE@"],["h",3004,"ifztG~fwkViKFAsnAkKH@`nArWB"],["h",2102,"kfztGdgwkVbEAAsPpKCCsPrW?Dhb@ij@@"],["w",2723,"ofztGbgwkVD{|@cEH?vGjQ?AtPjECAbb@qQB"],["w",1949,"ifztGdgwkV`EABtGhK??`H_^C@{s@oQ??wPlKBE}GD||@lQC"],["w",1826,"kfztGbgwkVrW?DoECyRqWEGhnAfE@@mPfKIDeNCaSoQB"],["w",1780,"kfztG~fwkVoQBCbb@gK?AtPeEA?{s@bd@B"],["h",2189,"kfztGfgwkV@{|@vW@Ep|@sWB"],["w",2991,"mfztG`gwkVBuGlQ?@uPz]CCfb@gKD?}Gad@@"],["w",2733,"kfztGbgwkV?hYad@@AwGgKACrPcE?@hb@cEBCueAx|@@"],["h",2725,"ifztG`gwkVAqPdE@?vGfKC@xPlK?AwPiKAC|GmQ?"],["w",1816,"ifztGdgwkViEG?ab@{]@D_t@qKCaj@FAbwAr{AA"],["w",1649,"kfztGfgwkV?wPtWCBiYdKE?hb@uW??zGpQB?uYCrYw]?"],["w",3162,"mfztG`gwkVcoAAE~G@}GhoA@"],["w",2778,"kfztGdgwkV@wPeEDCnPnQB@{PdE@?jYjK@?gYbEEBvGC`H_d@C"],["w",2519,"kfztG~fwkV?xG`SF|n@A?_H_cAB"],["h",2424,"mfztGbgwkVeoAAfoA@"],["h",3030,"gfztGfgwkVAts@hKB?`k@@}_BmKA"],["w",2599,"ifztGdgwkVAak@ij@CDus@fKE@lb@lQEAr|@lKB"],["h",3055,"mfztGbgwkVkK?Bhb@nQA?z|@|]C?a`Bcd@@"],["w",3247,"mfztG~fwkV?_k@lK@A_k@dE@AzvAmQB"],["w",2506,"kfztG~fwkVr|@?FkYnQ@?hb@CwGo@GwmAB"],["h",2239,"mfztGdgwkV`^??peACoeA{]C"],["w",2956,"mfztGbgwkVBoPhKA@fAA~_@kKA?`k@laABl@EDoE?av@acAA"],["r",2966,"ofztGdgwkV@oKtGBBqWpGA@vaB{r@C?dxDmPA?fKiP??v|@eP@ChKhPA?juABmbLbdAA"],["r",2661,"mfztGfgwkV?xc@ruADEkKwr@C@w|@rGBEiKr{@EA||@kE@cAICaB@em@zr@BC{WwXFAr|@axBA"],["r",2262,"ifztGfgwkV?ozB|aAEdAHCbK~r@BClp@rGABzc@uG?@mKkiCHAzc@jP?"],["r",2894,"ofztGfgwkVDhKmPGDmWwGA?gK|{AAbAE?gK~XAAtWyr@BCnKcj@E"],["r",2145,"ofztGdgwkV?fKcPBCad@fj@@BwWwTEgCFBhp@`P?BoKpa@@?rWuGB@op@xr@@@~c@c~A@"],["r",2507,"ofztG~fwkVBzkD{r@?@rWdP@Aip@}@EyV@ExWm{@@?kK|r@@?jWyGB?vTD{mEvlA@"],["r",1827,"mfztG`gwkVBnKdPEBtaBedA@?ruAuGECouA}X@?dHDbBpGD?jKrGA?yfCddA?"],["r",2449,"mfztGfgwkVAkp@oG?CdK`s@@As|@xr@AB_d@`dAAAwWoGBCj_DqzC?"],["r",2765,"mfztGfgwkV?oKt`C@By|@nG@B`d@loB?ClKgPA?w|@bdA??ad@BpzBumHC"],["r",2731,"ofztGbgwkVDp|@vlAFAop@ptD@@dKna@B?sW{dHA"],["r",2397,"mfztG`gwkVzlAAAzWr{@C@}hAbj@E@kp@vr@F?fp@qa@BBfp@}eE?"],["r",3266,"kfztG~fwkV{XDCciAvGAA{c@qa@CAz`@BhBl{@CBnKfPIE~|@yXC"],["r",2306,"mfztG`gwkV~lAACkp@na@F@oKrGBBjuAja@A@uWqzC?"],["r",2348,"kfztGdgwkVAgKsGIyXBClK|lA?AciAbj@??vWkoB@@ed@_YD?fuA|r@?"],["b",3819,"kfztGbgwkV??"],["b",4921,"kfztGbgwkV??"],["b",4847,"kfztGbgwkV??"],["b",4801,"kfztGbgwkV??"],["b",6909,"kfztGbgwkV??"],["b",4341,"kfztGbgwkV??"]]},{"title":"Lisbon, Portugal","n":13,"y0":"2024","y1":"2024","km":50,"acts":[["w",1800,"m}ikFp_xv@?tVad@FDivACh~@`d@B"],["w",1800,"i}ikFp_xv@tW?CwFvWA@m~@uW??lfAwWC"],["r",1800,"i}ikFt_xv@An^nv@@@yFcE?C}Nvv@@AwN?tFs@FkfBC"],["w",1800,"k}ikFr_xv@@_Gbj@D@cGjK?CzmBv@BzO??a~AciA?"],["r",1800,"k}ikFt_xv@bEA@w^|]A?s^hKFC`~@ip@B"],["w",1800,"m}ikFn_xv@BsNmKE@zFbE?An~@@iv@dEC"],["r",1800,"m}ikFv_xv@?t^tWE?yFfECBuNx`@ErTB?xVcEC@q^koAA"],["w",1800,"k}ikFt_xv@sWEEclABdlAtW@"],["r",1800,"m}ikFp_xv@~c@?@zVaEAAefAsW??lf@iE?@~F"],["w",1800,"m}ikFt_xv@@aGgK?C|VgKA?uf@ciAA?xVvaB@"],["r",1800,"i}ikFt_xv@~D?Bz}AqQB?yf@hKF@ov@"],["w",1800,"i}ikFp_xv@iK?EdvAkQE@v^AwuBx]@"],["w",1800,"i}ikFp_xv@iK?C~FgECBxd@Cx@o@DaVGAin@fj@A"]]},{"title":"New York City, United States","n":10,"y0":"2024","y1":"2024","km":43,"acts":[["r",1800,"avnwFlhubMhK?@jWrQD?fGyWGAdGBsg@eEA"],["w",1800,"_vnwFjhubMrW??hOlKFfEAAiG|]?AeGciAB"],["w",1800,"}unwFrhubMrWE@hGjp@??`GrxABfHAAoO}kDB"],["r",1800,"}unwFjhubMC_Gpv@@@ap@dE??}FlKECppAcEAAcO{bAC"],["r",1800,"avnwFlhubM?mWgj@?DiWjKCEyo@Bt`Bx]@"],["w",1800,"{unwFphubMGo_@|WEAiOeE@C~FxWD@f`AdKEBdGCo_@ov@A"],["r",1800,"avnwFnhubMfj@@Bex@pFAzn@@AhGaECAxo@q{AB"],["r",1800,"avnwFphubMDex@fuAD?q_@BlxAouA@"],["w",1800,"}unwFrhubM`j@E@fObd@BCdGBoWioA?"],["w",1800,"{unwFnhubMAkW}]EAdGvv@D?mWuQEBzo@EeGaEB"]]},{"title":"San Francisco, United States","n":7,"y0":"2024","y1":"2024","km":31,"acts":[["r",1800,"e|peFf`ejVBm}@dKA?ztAaEB@cf@kKACvNfEA"],["r",1800,"a|peFh`ejV`E?D_f@vbA?B}F`d@BCif@hKD?~tAmzBC"],["r",1800,"e|peFf`ejVBuFij@EArNhEACqFbd@C"],["r",1800,"a|peFd`ejVAgeAaEAEkVgK@?gf@@|cClQ?"],["r",1800,"e|peFh`ejV?fVqW?ExFfd@?A`n@ov@E?cmAbj@B"],["r",1800,"e|peFf`ejVtQC?s|Auv@@?qV@jtB~c@C"],["w",1800,"e|peFf`ejV?g^vv@BCrFnQBB|DChPaiAB"]]},{"title":"Seattle, United States","n":4,"y0":"2024","y1":"2024","km":16,"acts":[["w",1800,"waqaHn~siVwWF@bHsW??jQkKCCzl@w|@E?chApzBA"],["w",1800,"yaqaHt~siVsWCAiQmKBDfZvWF?_m@nW@?xc@gKC"],["r",1800,"yaqaHv~siVy]E?kQaE??pZeECAul@Avc@fj@A"],["r",1800,"waqaHn~siV?oZtWB@pzACc_AsW@"]]}]</script>
+<script>
+{
+const HEAD={w:[255,196,107],h:[255,196,107],r:[255,106,74],b:[127,212,255]};
+const stage=document.getElementById('stage'),heat=document.getElementById('heat'),glow=document.getElementById('glow'),heads=document.getElementById('heads');
+const hctx=heat.getContext('2d'),gctx=glow.getContext('2d'),dx=heads.getContext('2d');
+const dens=document.createElement('canvas'),dctx=dens.getContext('2d',{willReadFrequently:true});
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let scenes=[],views=[],order=[],pos=0,cur=null,raf=0,timer=0,W=0,H=0,DPR=1,K=1,DW=0,DH=0,outImg=null,out32=null;
+
+// heat ramp: pass count (0-255 in the density buffer) -> colour, on a log scale
+const LUT=new Uint32Array(256);
+{
+  const stops=[[0,[4,6,10],0],[.18,[13,42,107],.55],[.42,[47,107,255],.9],[.66,[255,122,26],1],[.85,[255,211,77],1],[1,[255,255,255],1]];
+  for(let v=0;v<256;v++){
+    const t=v?Math.log(1+v)/Math.log(256):0;let i=0;while(i<stops.length-2&&stops[i+1][0]<t)i++;
+    const [t0,c0,a0]=stops[i],[t1,c1,a1]=stops[i+1],f=Math.max(0,Math.min(1,(t-t0)/(t1-t0)));
+    const c=c0.map((x,j)=>Math.round(x+(c1[j]-x)*f)),a=v?Math.round(255*(a0+(a1-a0)*f)):0;
+    LUT[v]=(a<<24|c[2]<<16|c[1]<<8|c[0])>>>0;
+  }
+}
+
+function decode(s){const p=[];let i=0,lat=0,lng=0;while(i<s.length){for(let k=0;k<2;k++){let sh=0,r=0,b;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);const v=(r&1)?~(r>>1):(r>>1);if(k)lng+=v;else lat+=v}p.push([lng/1e5,lat/1e5])}return p}
+const merc=([lng,lat])=>[lng*Math.PI/180,Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))];
+function hav(a,b){const r=Math.PI/180,dl=(b[1]-a[1])*r,dn=(b[0]-a[0])*r;const x=Math.sin(dl/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(x))}
+
+function buildViews(){
+  // the busiest place gets two views: close on where most activity happens, and wide
+  views=[{s:scenes[0],fit:'core',title:scenes[0].title},{s:scenes[0],fit:'wide',title:'Around '+scenes[0].title.split(',')[0]}]
+    .concat(scenes.slice(1).filter(s=>s.n>=6).map(s=>({s,fit:'all',title:s.title})));
+  const small=scenes.slice(1).filter(s=>s.n<6);
+  // places with only a few activities are shown together, one after another, as a quick montage
+  if(small.length)views.push({montage:small,title:'Elsewhere'});
+}
+function buildOrder(){
+  const others=views.slice(2).map((_,i)=>i+2);
+  for(let i=others.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[others[i],others[j]]=[others[j],others[i]]}
+  order=[];let h=0;for(let i=0;i<others.length;i+=2){order.push(h++%2,others[i]);if(others[i+1])order.push(others[i+1])}
+  if(!order.length)order=[0,1];
+}
+function size(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  heads.width=W*DPR;heads.height=H*DPR;
+  // the density buffer and its coloured copy run at up to 1920 px wide, then scale to the screen
+  K=Math.min(1,1920/W)/DPR;DW=Math.round(W*DPR*K);DH=Math.round(H*DPR*K);
+  for(const c of [dens,heat,glow]){c.width=DW;c.height=DH}
+  outImg=hctx.createImageData(DW,DH);out32=new Uint32Array(outImg.data.buffer);
+}
+function colorize(){
+  const src=new Uint32Array(dctx.getImageData(0,0,DW,DH).data.buffer);
+  for(let i=0;i<src.length;i++)out32[i]=LUT[src[i]&255];
+  hctx.putImageData(outImg,0,0);
+  gctx.clearRect(0,0,DW,DH);gctx.drawImage(heat,0,0);
+}
+function prepare(v){
+  const s=v.s;
+  if(!s.routes){
+    // a route is one polyline, or several when a privacy zone split it; never draw across a split
+    s.routes=s.acts.map(([k,t,pl])=>{
+      const segs=(Array.isArray(pl)?pl:[pl]).map(decode),g=[],gap=[];
+      segs.forEach((seg,si)=>seg.forEach((p,i)=>{if(g.length)gap.push((si>0&&i===0)||hav(g[g.length-1],p)>(k==='b'?6:2.5));g.push(p)}));
+      return {k,t,gap,pts:g.map(merc)};
+    }).filter(r=>r.pts.length>1);
+  }
+  const xs=[],ys=[];for(const r of s.routes)for(const p of r.pts){xs.push(p[0]);ys.push(p[1])}
+  xs.sort((a,b)=>a-b);ys.sort((a,b)=>a-b);
+  const pick=(a,f)=>a[Math.min(a.length-1,Math.floor(f*(a.length-1)))];
+  let x0,x1,y0,y1;
+  if(v.fit!=='wide'){
+    // centre on the median point and frame where most of the activity happens; routes run off the edges
+    const mx=pick(xs,.5),my=pick(ys,.5),d=[];
+    for(const r of s.routes)for(const p of r.pts)d.push(Math.max(Math.abs(p[0]-mx),Math.abs(p[1]-my)));
+    d.sort((a,b)=>a-b);const h=pick(d,v.fit==='core'?.62:.8);
+    x0=mx-h;x1=mx+h;y0=my-h;y1=my+h;
+  }else{x0=pick(xs,.02);x1=pick(xs,.98);y0=pick(ys,.02);y1=pick(ys,.98)}
+  const minSpan=0.0006;
+  if(x1-x0<minSpan){const m=(x0+x1)/2;x0=m-minSpan/2;x1=m+minSpan/2}
+  if(y1-y0<minSpan){const m=(y0+y1)/2;y0=m-minSpan/2;y1=m+minSpan/2}
+  const pad=0.08,sc=Math.min(W*(1-2*pad)/(x1-x0),H*(1-2*pad)/(y1-y0)),cx=(x0+x1)/2,cy=(y0+y1)/2;
+  const n=s.routes.length,big=n>100,ts=s.routes.map(r=>r.t).sort((a,b)=>a-b),tRef=ts[Math.floor(ts.length*.9)]||1;
+  for(const r of s.routes){
+    r.xy=r.pts.map(([x,y])=>[(W/2+(x-cx)*sc)*DPR,(H/2-(y-cy)*sc)*DPR]);
+    r.cum=[0];for(let i=1;i<r.xy.length;i++){const a=r.xy[i-1],b=r.xy[i];r.cum.push(r.cum[i-1]+(r.gap[i-1]?0:Math.hypot(b[0]-a[0],b[1]-a[1])))}
+    r.len=r.cum[r.cum.length-1]||1;
+    r.dur=(big?Math.max(5,Math.min(34,24*Math.pow(r.t/tRef,0.6))):Math.max(4,Math.min(18,14*Math.pow(r.t/tRef,0.6))))*1000;
+    r.i=0;r.done=false;r.last=r.xy[0];
+  }
+  // each pass adds this much to the density buffer: small, so a street walked 80 times reaches white
+  s.inc=big?3:n>20?5:8;
+}
+function pointAt(r,d){
+  while(r.i<r.cum.length-2&&r.cum[r.i+1]<d)r.i++;
+  const a=r.xy[r.i],b=r.xy[r.i+1];
+  if(r.gap[r.i])return b;
+  const seg=r.cum[r.i+1]-r.cum[r.i]||1,f=Math.min(1,(d-r.cum[r.i])/seg);
+  return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+}
+function clearAll(){
+  dctx.setTransform(1,0,0,1,0,0);dctx.globalCompositeOperation='source-over';dctx.fillStyle='#000';dctx.fillRect(0,0,DW,DH);
+  hctx.clearRect(0,0,DW,DH);gctx.clearRect(0,0,DW,DH);dx.clearRect(0,0,heads.width,heads.height);
+}
+function play(){
+  cancelAnimationFrame(raf);clearTimeout(timer);
+  const v=views[order[pos%order.length]];
+  if(v.montage)return montage(v);
+  run(v,v.title,next);
+}
+function montage(v){
+  // a few seconds per small place, then move on
+  let i=0;const list=v.montage.slice().sort(()=>Math.random()-.5);
+  const step=()=>{if(i>=list.length)return next();const s=list[i++];stage.style.opacity=0;timer=setTimeout(()=>run({s,fit:'all'},s.title,step,true),i===1?0:1400)};
+  step();
+}
+function run(v,title,done,quick){
+  cancelAnimationFrame(raf);clearTimeout(timer);
+  const s=v.s;cur=s;clearAll();prepare(v);
+  $('title').textContent=title;
+  $('sub').textContent=s.n.toLocaleString()+' activities · '+(s.y0===s.y1?s.y0:s.y0+'–'+s.y1)+' · '+s.km.toLocaleString()+' km';
+  stage.style.opacity=1;
+  dctx.setTransform(K,0,0,K,0,0);dctx.globalCompositeOperation='lighter';dctx.lineCap='butt';dctx.lineJoin='round';
+  dctx.lineWidth=(s.routes.length>200?1.3:2)/K/ (DPR>1?1:1);
+  dctx.strokeStyle='rgb('+s.inc+','+s.inc+','+s.inc+')';
+  const t0=performance.now(),speed=quick?2:1;let lastMap=0;
+  const drift=now=>{const z=1+Math.min(1,(now-t0)/50000)*0.05,tf='scale('+z+')';heat.style.transform=glow.style.transform=heads.style.transform=tf};
+  if(reduce){
+    for(const r of s.routes){const p=new Path2D();p.moveTo(...r.xy[0]);r.xy.forEach((q,i)=>{if(i&&r.gap[i-1])p.moveTo(...q);else p.lineTo(...q)});dctx.stroke(p)}
+    colorize();$('live').textContent='';timer=setTimeout(done,quick?5000:14000);return;
+  }
+  const frame=now=>{
+    const el=(now-t0)*speed;let moving=0;const p=new Path2D();
+    dx.clearRect(0,0,heads.width,heads.height);
+    for(const r of s.routes){
+      if(r.done)continue;
+      const f=Math.min(1,el/r.dur),i0=r.i;
+      p.moveTo(r.last[0],r.last[1]);
+      const pt=pointAt(r,r.len*f);
+      for(let i=i0+1;i<=r.i;i++){if(r.gap[i-1])p.moveTo(r.xy[i][0],r.xy[i][1]);else p.lineTo(r.xy[i][0],r.xy[i][1])}
+      p.lineTo(pt[0],pt[1]);r.last=pt;
+      if(f>=1)r.done=true;else{
+        moving++;const c=HEAD[r.k];
+        dx.fillStyle='rgba('+c+',.4)';dx.beginPath();dx.arc(pt[0],pt[1],3.4*DPR,0,7);dx.fill();
+        dx.fillStyle='rgba(255,255,255,.95)';dx.beginPath();dx.arc(pt[0],pt[1],1.2*DPR,0,7);dx.fill();
+      }
+    }
+    dctx.stroke(p);
+    if(now-lastMap>66||!moving){colorize();lastMap=now}
+    drift(now);
+    $('live').textContent=moving?moving.toLocaleString()+' still moving':'Every route, all at once';
+    if(moving)raf=requestAnimationFrame(frame);
+    else{const end=now+(quick?3000:8000);const hold=n=>{drift(n);if(n<end)raf=requestAnimationFrame(hold)};raf=requestAnimationFrame(hold);timer=setTimeout(done,quick?3000:8000)}
+  };
+  raf=requestAnimationFrame(frame);
+}
+function next(){
+  clearTimeout(timer);stage.style.opacity=0;
+  timer=setTimeout(()=>{cancelAnimationFrame(raf);pos++;if(pos%order.length===0)buildOrder();play()},2500);
+}
+function skip(){cancelAnimationFrame(raf);clearTimeout(timer);pos++;if(pos%order.length===0)buildOrder();play()}
+
+let idleT=0;const wake=()=>{document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),2500)};
+addEventListener('mousemove',wake);wake();
+addEventListener('click',()=>{try{if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen()}catch(e){}});
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();skip()}else if(e.key==='h'||e.key==='H')document.body.classList.toggle('clean')});
+let rT=0;addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(()=>{size();if(cur)play()},300)});
+
+const start=d=>{scenes=d;$('msg').remove();size();buildViews();buildOrder();play()};
+const inline=document.getElementById('routes');
+if(inline)start(JSON.parse(inline.textContent));
+else fetch('data.json').then(r=>r.json()).then(start).catch(()=>{$('msg').textContent='Could not load the route data.'});
+}
+</script>
+</body>
+</html>
