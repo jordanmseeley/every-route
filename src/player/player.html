@@ -95,11 +95,29 @@ function size(){
   for(const c of [dens,heat,glow]){c.width=DW;c.height=DH}
   outImg=hctx.createImageData(DW,DH);out32=new Uint32Array(outImg.data.buffer);
 }
-function colorize(){
-  const src=new Uint32Array(dctx.getImageData(0,0,DW,DH).data.buffer);
-  for(let i=0;i<src.length;i++)out32[i]=LUT[src[i]&255];
-  hctx.putImageData(outImg,0,0);
-  gctx.clearRect(0,0,DW,DH);gctx.drawImage(heat,0,0);
+// Bounding box (in density-buffer pixels) of everything drawn since the last recolour.
+let dirty=null;
+function mark(x,y){
+  x*=K;y*=K;
+  if(!dirty)dirty=[x,y,x,y];
+  else{if(x<dirty[0])dirty[0]=x;if(y<dirty[1])dirty[1]=y;if(x>dirty[2])dirty[2]=x;if(y>dirty[3])dirty[3]=y}
+}
+// Recolour only the dirty box (or everything when full). The glow is the same pixels, blurred by CSS,
+// so it only needs the same box copied across.
+function colorize(full){
+  let x=0,y=0,w=DW,h=DH;
+  if(!full){
+    if(!dirty)return;
+    const pad=4; // line width plus anti-aliasing
+    x=Math.max(0,Math.floor(dirty[0]-pad));y=Math.max(0,Math.floor(dirty[1]-pad));
+    w=Math.min(DW,Math.ceil(dirty[2]+pad))-x;h=Math.min(DH,Math.ceil(dirty[3]+pad))-y;
+    if(w<=0||h<=0){dirty=null;return}
+  }
+  dirty=null;
+  const src=new Uint32Array(dctx.getImageData(x,y,w,h).data.buffer);
+  for(let j=0;j<h;j++){const o=(y+j)*DW+x,s0=j*w;for(let i=0;i<w;i++)out32[o+i]=LUT[src[s0+i]&255]}
+  hctx.putImageData(outImg,0,0,x,y,w,h);
+  gctx.clearRect(x,y,w,h);gctx.drawImage(heat,x,y,w,h,x,y,w,h);
 }
 function prepare(v){
   const s=v.s;
@@ -169,11 +187,11 @@ function run(v,title,done,quick){
   dctx.setTransform(K,0,0,K,0,0);dctx.globalCompositeOperation='lighter';dctx.lineCap='butt';dctx.lineJoin='round';
   dctx.lineWidth=(s.routes.length>200?1.3:2)/K/ (DPR>1?1:1);
   dctx.strokeStyle='rgb('+s.inc+','+s.inc+','+s.inc+')';
-  const t0=performance.now(),speed=quick?2:1;let lastMap=0;
+  const t0=performance.now(),speed=quick?2:1,total=s.routes.length;let lastMap=0;dirty=null;
   const drift=now=>{const z=1+Math.min(1,(now-t0)/50000)*0.05,tf='scale('+z+')';heat.style.transform=glow.style.transform=heads.style.transform=tf};
   if(reduce){
     for(const r of s.routes){const p=new Path2D();p.moveTo(...r.xy[0]);r.xy.forEach((q,i)=>{if(i&&r.gap[i-1])p.moveTo(...q);else p.lineTo(...q)});dctx.stroke(p)}
-    colorize();$('live').textContent='';timer=setTimeout(done,quick?5000:14000);return;
+    colorize(true);$('live').textContent='';timer=setTimeout(done,quick?5000:14000);return;
   }
   const frame=now=>{
     const el=(now-t0)*speed;let moving=0;const p=new Path2D();
@@ -181,10 +199,10 @@ function run(v,title,done,quick){
     for(const r of s.routes){
       if(r.done)continue;
       const f=Math.min(1,el/r.dur),i0=r.i;
-      p.moveTo(r.last[0],r.last[1]);
+      p.moveTo(r.last[0],r.last[1]);mark(r.last[0],r.last[1]);
       const pt=pointAt(r,r.len*f);
-      for(let i=i0+1;i<=r.i;i++){if(r.gap[i-1])p.moveTo(r.xy[i][0],r.xy[i][1]);else p.lineTo(r.xy[i][0],r.xy[i][1])}
-      p.lineTo(pt[0],pt[1]);r.last=pt;
+      for(let i=i0+1;i<=r.i;i++){if(r.gap[i-1])p.moveTo(r.xy[i][0],r.xy[i][1]);else p.lineTo(r.xy[i][0],r.xy[i][1]);mark(r.xy[i][0],r.xy[i][1])}
+      p.lineTo(pt[0],pt[1]);mark(pt[0],pt[1]);r.last=pt;
       if(f>=1)r.done=true;else{
         moving++;const c=HEAD[r.k];
         dx.fillStyle='rgba('+c+',.4)';dx.beginPath();dx.arc(pt[0],pt[1],3.4*DPR,0,7);dx.fill();
@@ -192,7 +210,8 @@ function run(v,title,done,quick){
       }
     }
     dctx.stroke(p);
-    if(now-lastMap>66||!moving){colorize();lastMap=now}
+    // about 15 recolours a second, 8 once most routes have finished; nothing drawn means nothing to do
+    if(dirty&&(now-lastMap>(moving<total*.1?125:66)||!moving)){colorize();lastMap=now}
     drift(now);
     $('live').textContent=moving?moving.toLocaleString()+' still moving':'Every route, all at once';
     if(moving)raf=requestAnimationFrame(frame);
