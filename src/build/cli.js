@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { loadExport } from './parse.js';
 import { buildScenes } from './scenes.js';
-import { parseZone } from './privacy.js';
+import { haversine } from './geo.js';
+import { parseZone, fuzzZone, findFrequentEndpoints } from './privacy.js';
 import { inlineData } from './html.js';
 
 const HELP = `Usage: every-route <export-folder> [options]
@@ -16,6 +17,7 @@ Options:
   -o, --out <file>             Output HTML file (default: every-route.html)
   -p, --privacy-zone <spec>    Hide everything within a radius: "lat,lng" or "lat,lng,metres"
                                (default radius 500 m). Repeat for several zones.
+      --no-auto-zones          Don't auto-hide frequent start/end points (home, work)
       --min-per-place <n>      Skip places with fewer activities (default 3)
       --tolerance <metres>     Track simplification tolerance (default 6)
   -h, --help                   Show this help
@@ -27,6 +29,7 @@ async function main() {
     options: {
       out: { type: 'string', short: 'o', default: 'every-route.html' },
       'privacy-zone': { type: 'string', short: 'p', multiple: true, default: [] },
+      'no-auto-zones': { type: 'boolean', default: false },
       'min-per-place': { type: 'string', default: '3' },
       tolerance: { type: 'string', default: '6' },
       help: { type: 'boolean', short: 'h' },
@@ -37,10 +40,7 @@ async function main() {
     process.exit(values.help ? 0 : 1);
   }
 
-  const zones = values['privacy-zone'].map(parseZone);
-  if (!zones.length) {
-    process.stderr.write('Note: no --privacy-zone set. Your home and other frequent start points will be visible.\n');
-  }
+  const userZones = values['privacy-zone'].map(parseZone);
 
   const activities = await loadExport(positionals[0], {
     onProgress: (i, n) => process.stderr.write(`\rReading activities ${i}/${n}`),
@@ -52,6 +52,18 @@ async function main() {
     const c = await getNearestCity(lat, lng);
     return c ? `${c.cityName}, ${c.countryName}` : `${lat.toFixed(2)}, ${lng.toFixed(2)}`;
   };
+
+  // Frequent start/end points are almost always home or work: hide them unless told not to.
+  // Skip any already covered by a zone the user gave.
+  const auto = values['no-auto-zones'] ? [] : findFrequentEndpoints(activities)
+    .filter(c => !userZones.some(z => haversine(c, z.center) <= z.radius))
+    .map(center => ({ center, radius: 500 }));
+  const zones = [...userZones, ...auto].map(z => fuzzZone(z));
+  if (auto.length) {
+    process.stderr.write(`Auto-hid ${auto.length} frequent start/end points (near ${await nameOf(auto[0].center)}). Use --no-auto-zones to turn this off.\n`);
+  } else if (!userZones.length) {
+    process.stderr.write('Note: no --privacy-zone set. Your home and other frequent start points will be visible.\n');
+  }
 
   const scenes = await buildScenes(activities, {
     zones,
