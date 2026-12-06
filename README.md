@@ -1,0 +1,73 @@
+# every-route
+
+Replay every run, ride and walk you've ever recorded, all at once, as a glowing
+heatmap. Streets you've covered once glow faint blue; the ones you repeat burn
+orange and then white. It's one HTML file, so it works offline and makes a good
+screensaver.
+
+**[Live demo](https://USERNAME.github.io/every-route/)** (synthetic routes, not a real person's data)
+
+<!-- Add demo.gif here once recorded -->
+
+## Quick start
+
+1. **Export your data.** On strava.com: Settings → My Account → Download or Delete Your
+   Account → Request your archive. Unzip it when the email arrives.
+   (Any folder of GPX, TCX or FIT files works too, e.g. from Garmin Connect.)
+2. **Build your screensaver.**
+   ```sh
+   npx github:USERNAME/every-route ./export_12345678 --privacy-zone 45.52,-122.68
+   ```
+3. **Open `every-route.html`** in a browser and click for full screen.
+   Press → to skip to the next place, H to hide the text.
+
+## Privacy
+
+Your data never leaves your computer: the tool reads files locally and writes one
+HTML file. Before you share that file with anyone, set privacy zones:
+
+```sh
+--privacy-zone lat,lng          # hide everything within 500 m
+--privacy-zone lat,lng,800      # or choose the radius in metres
+```
+
+Repeat the flag for home, work, a parent's house and so on. Points inside a zone are
+removed before anything is written, and routes are split there, so no line crosses it.
+
+## Use it as a screensaver
+
+- **macOS:** install [WebViewScreenSaver](https://github.com/liquidx/webviewscreensaver),
+  then set its URL to `file:///path/to/every-route.html`.
+- **Windows:** use any web-page screensaver that accepts a local file.
+
+## Options
+
+```
+every-route <export-folder> [options]
+  -o, --out <file>             Output file (default: every-route.html)
+  -p, --privacy-zone <spec>    lat,lng or lat,lng,metres (repeatable)
+      --min-per-place <n>      Skip places with fewer activities (default 3)
+      --tolerance <metres>     Track simplification tolerance (default 6)
+```
+
+## How this project is built
+
+This repo is run as a small product loop: the owner uses it, an AI agent
+interviews them about it, findings are logged in [`research/`](research/) and filed
+as issues, the owner approves a plan, and Claude (via GitHub Actions) builds the
+change and opens a PR that a separate reviewer agent checks before the owner merges.
+See [`PRODUCT.md`](PRODUCT.md) for the rules the agents follow.
+
+Code in this repo is largely written by Claude, under the owner's direction and review.
+
+## Development
+
+```sh
+npm ci
+npm test          # unit + CLI tests
+npm run demo      # rebuild demo/index.html from synthetic data
+```
+
+## License
+
+MIT
