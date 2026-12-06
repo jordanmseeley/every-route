@@ -1,0 +1,39 @@
+name: Interview finding
+description: Something that came up in a product interview. Usually filed by the interviewer agent.
+labels: ["from-interview"]
+body:
+  - type: input
+    id: research
+    attributes:
+      label: Research note
+      description: Path to the interview note this finding came from
+      placeholder: research/2026-12-05.md
+    validations:
+      required: true
+  - type: textarea
+    id: observation
+    attributes:
+      label: What the user said
+      description: The user's own words, quoted from the interview
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: The underlying problem
+      description: What is actually wrong or missing, in one or two sentences
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [bug, polish, feature, idea]
+    validations:
+      required: true
+  - type: dropdown
+    id: appetite
+    attributes:
+      label: Appetite
+      description: How much effort this is worth, not how long it will take
+      options: [small (one sitting), medium (a few PRs), large (needs shaping first)]
