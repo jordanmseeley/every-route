@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Every Route, Replayed</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@300;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, nocturnal, ambient; it sits in the background of a room.
+   IDEA: a long-exposure night photo. Every route is a light trail; repeats burn hotter.
+   PICTURE: the whole screen is a density heatmap, coloured from deep blue through orange to white.
+   COLOUR and TYPE: near-black ground, one heat ramp; Archivo light.
+   LAYOUT: full-bleed canvas, a small caption bottom-left, a heat key bottom-right. */
+:root{color-scheme:dark;--bg:#04060a;--ink:#e9eef2;--dim:rgba(233,238,242,.55)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:15px/1.4 Archivo,system-ui,sans-serif}
+#stage{position:fixed;inset:0;transition:opacity 2.4s ease}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 50%}
+#glow{filter:blur(7px);opacity:.75;mix-blend-mode:screen}
+#heads{mix-blend-mode:screen}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6) 100%)}
+#hud{position:fixed;left:max(4vw,20px);bottom:max(4vh,20px);transition:opacity 1.6s ease;pointer-events:none;max-width:70vw}
+#hud h1{margin:0;font-weight:300;font-size:clamp(26px,3.6vw,48px);line-height:1.05;letter-spacing:-.01em;text-wrap:balance}
+#hud p{margin:.45em 0 0;color:var(--dim);font-size:clamp(13px,1.15vw,16px);font-weight:500}
+#live{font-variant-numeric:tabular-nums}
+#key{position:fixed;right:max(4vw,20px);bottom:max(4vh,20px);color:var(--dim);font-size:13px;transition:opacity 1.6s ease;pointer-events:none;display:grid;gap:8px;justify-items:end}
+#ramp{width:180px;height:6px;border-radius:3px;background:linear-gradient(90deg,#0d2a6b,#2f6bff,#ff7a1a,#ffd34d,#fff)}
+#ramp-l{display:flex;justify-content:space-between;width:180px}
+#dots{display:flex;gap:14px}
+#dots span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+#dots i{width:7px;height:7px;border-radius:50%;display:block}
+#tip{position:fixed;top:18px;left:50%;transform:translateX(-50%);color:var(--dim);font-size:13px;transition:opacity 1s;pointer-events:none;white-space:nowrap}
+#msg{position:fixed;inset:0;display:grid;place-items:center;color:var(--dim)}
+body.idle{cursor:none}
+body.idle #tip,body.clean #hud,body.clean #key,body.clean #tip{opacity:0}
+@media(max-width:600px){#key{display:none}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="heat"></canvas><canvas id="glow"></canvas><canvas id="heads"></canvas></div>
+<div id="vig"></div>
+<div id="msg">Loading routes…</div>
+<div id="hud"><h1 id="title"></h1><p id="sub"></p><p id="live"></p></div>
+<div id="key">
+  <div id="dots"><span><i style="background:#ffc46b"></i>Walks and hikes</span><span><i style="background:#ff6a4a"></i>Runs</span><span><i style="background:#7fd4ff"></i>Rides</span></div>
+  <div id="ramp"></div>
+  <div id="ramp-l"><span>Once</span><span>Hundreds of times</span></div>
+</div>
+<div id="tip">Click for full screen · → next place · H hides text</div>
+<!--DATA-->
+<script>
+{
+const HEAD={w:[255,196,107],h:[255,196,107],r:[255,106,74],b:[127,212,255]};
+const stage=document.getElementById('stage'),heat=document.getElementById('heat'),glow=document.getElementById('glow'),heads=document.getElementById('heads');
+const hctx=heat.getContext('2d'),gctx=glow.getContext('2d'),dx=heads.getContext('2d');
+const dens=document.createElement('canvas'),dctx=dens.getContext('2d',{willReadFrequently:true});
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let scenes=[],views=[],order=[],pos=0,cur=null,raf=0,timer=0,W=0,H=0,DPR=1,K=1,DW=0,DH=0,outImg=null,out32=null;
+
+// heat ramp: pass count (0-255 in the density buffer) -> colour, on a log scale
+const LUT=new Uint32Array(256);
+{
+  const stops=[[0,[4,6,10],0],[.18,[13,42,107],.55],[.42,[47,107,255],.9],[.66,[255,122,26],1],[.85,[255,211,77],1],[1,[255,255,255],1]];
+  for(let v=0;v<256;v++){
+    const t=v?Math.log(1+v)/Math.log(256):0;let i=0;while(i<stops.length-2&&stops[i+1][0]<t)i++;
+    const [t0,c0,a0]=stops[i],[t1,c1,a1]=stops[i+1],f=Math.max(0,Math.min(1,(t-t0)/(t1-t0)));
+    const c=c0.map((x,j)=>Math.round(x+(c1[j]-x)*f)),a=v?Math.round(255*(a0+(a1-a0)*f)):0;
+    LUT[v]=(a<<24|c[2]<<16|c[1]<<8|c[0])>>>0;
+  }
+}
+
+function decode(s){const p=[];let i=0,lat=0,lng=0;while(i<s.length){for(let k=0;k<2;k++){let sh=0,r=0,b;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);const v=(r&1)?~(r>>1):(r>>1);if(k)lng+=v;else lat+=v}p.push([lng/1e5,lat/1e5])}return p}
+const merc=([lng,lat])=>[lng*Math.PI/180,Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))];
+function hav(a,b){const r=Math.PI/180,dl=(b[1]-a[1])*r,dn=(b[0]-a[0])*r;const x=Math.sin(dl/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(x))}
+
+function buildViews(){
+  // the busiest place gets two views: close on where most activity happens, and wide
+  views=[{s:scenes[0],fit:'core',title:scenes[0].title},{s:scenes[0],fit:'wide',title:'Around '+scenes[0].title.split(',')[0]}]
+    .concat(scenes.slice(1).filter(s=>s.n>=6).map(s=>({s,fit:'all',title:s.title})));
+  const small=scenes.slice(1).filter(s=>s.n<6);
+  // places with only a few activities are shown together, one after another, as a quick montage
+  if(small.length)views.push({montage:small,title:'Elsewhere'});
+}
+function buildOrder(){
+  const others=views.slice(2).map((_,i)=>i+2);
+  for(let i=others.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[others[i],others[j]]=[others[j],others[i]]}
+  order=[];let h=0;for(let i=0;i<others.length;i+=2){order.push(h++%2,others[i]);if(others[i+1])order.push(others[i+1])}
+  if(!order.length)order=[0,1];
+}
+function size(){
+  DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  heads.width=W*DPR;heads.height=H*DPR;
+  // the density buffer and its coloured copy run at up to 1920 px wide, then scale to the screen
+  K=Math.min(1,1920/W)/DPR;DW=Math.round(W*DPR*K);DH=Math.round(H*DPR*K);
+  for(const c of [dens,heat,glow]){c.width=DW;c.height=DH}
+  outImg=hctx.createImageData(DW,DH);out32=new Uint32Array(outImg.data.buffer);
+}
+function colorize(){
+  const src=new Uint32Array(dctx.getImageData(0,0,DW,DH).data.buffer);
+  for(let i=0;i<src.length;i++)out32[i]=LUT[src[i]&255];
+  hctx.putImageData(outImg,0,0);
+  gctx.clearRect(0,0,DW,DH);gctx.drawImage(heat,0,0);
+}
+function prepare(v){
+  const s=v.s;
+  if(!s.routes){
+    // a route is one polyline, or several when a privacy zone split it; never draw across a split
+    s.routes=s.acts.map(([k,t,pl])=>{
+      const segs=(Array.isArray(pl)?pl:[pl]).map(decode),g=[],gap=[];
+      segs.forEach((seg,si)=>seg.forEach((p,i)=>{if(g.length)gap.push((si>0&&i===0)||hav(g[g.length-1],p)>(k==='b'?6:2.5));g.push(p)}));
+      return {k,t,gap,pts:g.map(merc)};
+    }).filter(r=>r.pts.length>1);
+  }
+  const xs=[],ys=[];for(const r of s.routes)for(const p of r.pts){xs.push(p[0]);ys.push(p[1])}
+  xs.sort((a,b)=>a-b);ys.sort((a,b)=>a-b);
+  const pick=(a,f)=>a[Math.min(a.length-1,Math.floor(f*(a.length-1)))];
+  let x0,x1,y0,y1;
+  if(v.fit!=='wide'){
+    // centre on the median point and frame where most of the activity happens; routes run off the edges
+    const mx=pick(xs,.5),my=pick(ys,.5),d=[];
+    for(const r of s.routes)for(const p of r.pts)d.push(Math.max(Math.abs(p[0]-mx),Math.abs(p[1]-my)));
+    d.sort((a,b)=>a-b);const h=pick(d,v.fit==='core'?.62:.8);
+    x0=mx-h;x1=mx+h;y0=my-h;y1=my+h;
+  }else{x0=pick(xs,.02);x1=pick(xs,.98);y0=pick(ys,.02);y1=pick(ys,.98)}
+  const minSpan=0.0006;
+  if(x1-x0<minSpan){const m=(x0+x1)/2;x0=m-minSpan/2;x1=m+minSpan/2}
+  if(y1-y0<minSpan){const m=(y0+y1)/2;y0=m-minSpan/2;y1=m+minSpan/2}
+  const pad=0.08,sc=Math.min(W*(1-2*pad)/(x1-x0),H*(1-2*pad)/(y1-y0)),cx=(x0+x1)/2,cy=(y0+y1)/2;
+  const n=s.routes.length,big=n>100,ts=s.routes.map(r=>r.t).sort((a,b)=>a-b),tRef=ts[Math.floor(ts.length*.9)]||1;
+  for(const r of s.routes){
+    r.xy=r.pts.map(([x,y])=>[(W/2+(x-cx)*sc)*DPR,(H/2-(y-cy)*sc)*DPR]);
+    r.cum=[0];for(let i=1;i<r.xy.length;i++){const a=r.xy[i-1],b=r.xy[i];r.cum.push(r.cum[i-1]+(r.gap[i-1]?0:Math.hypot(b[0]-a[0],b[1]-a[1])))}
+    r.len=r.cum[r.cum.length-1]||1;
+    r.dur=(big?Math.max(5,Math.min(34,24*Math.pow(r.t/tRef,0.6))):Math.max(4,Math.min(18,14*Math.pow(r.t/tRef,0.6))))*1000;
+    r.i=0;r.done=false;r.last=r.xy[0];
+  }
+  // each pass adds this much to the density buffer: small, so a street walked 80 times reaches white
+  s.inc=big?3:n>20?5:8;
+}
+function pointAt(r,d){
+  while(r.i<r.cum.length-2&&r.cum[r.i+1]<d)r.i++;
+  const a=r.xy[r.i],b=r.xy[r.i+1];
+  if(r.gap[r.i])return b;
+  const seg=r.cum[r.i+1]-r.cum[r.i]||1,f=Math.min(1,(d-r.cum[r.i])/seg);
+  return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+}
+function clearAll(){
+  dctx.setTransform(1,0,0,1,0,0);dctx.globalCompositeOperation='source-over';dctx.fillStyle='#000';dctx.fillRect(0,0,DW,DH);
+  hctx.clearRect(0,0,DW,DH);gctx.clearRect(0,0,DW,DH);dx.clearRect(0,0,heads.width,heads.height);
+}
+function play(){
+  cancelAnimationFrame(raf);clearTimeout(timer);
+  const v=views[order[pos%order.length]];
+  if(v.montage)return montage(v);
+  run(v,v.title,next);
+}
+function montage(v){
+  // a few seconds per small place, then move on
+  let i=0;const list=v.montage.slice().sort(()=>Math.random()-.5);
+  const step=()=>{if(i>=list.length)return next();const s=list[i++];stage.style.opacity=0;timer=setTimeout(()=>run({s,fit:'all'},s.title,step,true),i===1?0:1400)};
+  step();
+}
+function run(v,title,done,quick){
+  cancelAnimationFrame(raf);clearTimeout(timer);
+  const s=v.s;cur=s;clearAll();prepare(v);
+  $('title').textContent=title;
+  $('sub').textContent=s.n.toLocaleString()+' activities · '+(s.y0===s.y1?s.y0:s.y0+'–'+s.y1)+' · '+s.km.toLocaleString()+' km';
+  stage.style.opacity=1;
+  dctx.setTransform(K,0,0,K,0,0);dctx.globalCompositeOperation='lighter';dctx.lineCap='butt';dctx.lineJoin='round';
+  dctx.lineWidth=(s.routes.length>200?1.3:2)/K/ (DPR>1?1:1);
+  dctx.strokeStyle='rgb('+s.inc+','+s.inc+','+s.inc+')';
+  const t0=performance.now(),speed=quick?2:1;let lastMap=0;
+  const drift=now=>{const z=1+Math.min(1,(now-t0)/50000)*0.05,tf='scale('+z+')';heat.style.transform=glow.style.transform=heads.style.transform=tf};
+  if(reduce){
+    for(const r of s.routes){const p=new Path2D();p.moveTo(...r.xy[0]);r.xy.forEach((q,i)=>{if(i&&r.gap[i-1])p.moveTo(...q);else p.lineTo(...q)});dctx.stroke(p)}
+    colorize();$('live').textContent='';timer=setTimeout(done,quick?5000:14000);return;
+  }
+  const frame=now=>{
+    const el=(now-t0)*speed;let moving=0;const p=new Path2D();
+    dx.clearRect(0,0,heads.width,heads.height);
+    for(const r of s.routes){
+      if(r.done)continue;
+      const f=Math.min(1,el/r.dur),i0=r.i;
+      p.moveTo(r.last[0],r.last[1]);
+      const pt=pointAt(r,r.len*f);
+      for(let i=i0+1;i<=r.i;i++){if(r.gap[i-1])p.moveTo(r.xy[i][0],r.xy[i][1]);else p.lineTo(r.xy[i][0],r.xy[i][1])}
+      p.lineTo(pt[0],pt[1]);r.last=pt;
+      if(f>=1)r.done=true;else{
+        moving++;const c=HEAD[r.k];
+        dx.fillStyle='rgba('+c+',.4)';dx.beginPath();dx.arc(pt[0],pt[1],3.4*DPR,0,7);dx.fill();
+        dx.fillStyle='rgba(255,255,255,.95)';dx.beginPath();dx.arc(pt[0],pt[1],1.2*DPR,0,7);dx.fill();
+      }
+    }
+    dctx.stroke(p);
+    if(now-lastMap>66||!moving){colorize();lastMap=now}
+    drift(now);
+    $('live').textContent=moving?moving.toLocaleString()+' still moving':'Every route, all at once';
+    if(moving)raf=requestAnimationFrame(frame);
+    else{const end=now+(quick?3000:8000);const hold=n=>{drift(n);if(n<end)raf=requestAnimationFrame(hold)};raf=requestAnimationFrame(hold);timer=setTimeout(done,quick?3000:8000)}
+  };
+  raf=requestAnimationFrame(frame);
+}
+function next(){
+  clearTimeout(timer);stage.style.opacity=0;
+  timer=setTimeout(()=>{cancelAnimationFrame(raf);pos++;if(pos%order.length===0)buildOrder();play()},2500);
+}
+function skip(){cancelAnimationFrame(raf);clearTimeout(timer);pos++;if(pos%order.length===0)buildOrder();play()}
+
+let idleT=0;const wake=()=>{document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),2500)};
+addEventListener('mousemove',wake);wake();
+addEventListener('click',()=>{try{if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen()}catch(e){}});
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();skip()}else if(e.key==='h'||e.key==='H')document.body.classList.toggle('clean')});
+let rT=0;addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(()=>{size();if(cur)play()},300)});
+
+const start=d=>{scenes=d;$('msg').remove();size();buildViews();buildOrder();play()};
+const inline=document.getElementById('routes');
+if(inline)start(JSON.parse(inline.textContent));
+else fetch('data.json').then(r=>r.json()).then(start).catch(()=>{$('msg').textContent='Could not load the route data.'});
+}
+</script>
+</body>
+</html>
