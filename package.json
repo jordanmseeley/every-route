@@ -1,0 +1,33 @@
+{
+  "name": "every-route",
+  "version": "0.1.0",
+  "description": "Replay every run, ride and walk you've ever recorded as a glowing heatmap screensaver.",
+  "type": "module",
+  "bin": {
+    "every-route": "src/build/cli.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "build": "node src/build/cli.js",
+    "demo": "node scripts/make-demo.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "strava",
+    "gpx",
+    "heatmap",
+    "screensaver",
+    "running",
+    "cycling"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "fit-file-parser": "^6.2.10",
+    "offline-geocode-city": "^1.0.2"
+  }
+}

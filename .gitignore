@@ -1,0 +1,13 @@
+node_modules/
+# Never commit real activity data or builds made from it
+export*/
+strava_export*/
+*.fit
+*.fit.gz
+*.gpx
+*.gpx.gz
+*.tcx
+*.tcx.gz
+activities.csv
+every-route.html
+.DS_Store
