@@ -9,6 +9,10 @@ screensaver.
 
 <!-- Add demo.gif here once recorded -->
 
+## Requirements
+
+[Node.js](https://nodejs.org) 20 or newer. Check yours with `node --version`.
+
 ## Quick start
 
 1. **Export your data.** On strava.com: Settings → My Account → Download or Delete Your
@@ -61,6 +65,8 @@ See [`PRODUCT.md`](PRODUCT.md) for the rules the agents follow.
 Code in this repo is largely written by Claude, under the owner's direction and review.
 
 ## Development
+
+Requires Node.js 20 or newer.
 
 ```sh
 npm ci
