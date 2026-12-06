@@ -1,0 +1,57 @@
+import { haversine, simplify, trackLength } from './geo.js';
+import { encode } from './polyline.js';
+import { applyZones } from './privacy.js';
+
+/**
+ * Group activities into places by where they start. Greedy: each activity joins
+ * the first place whose first start point is within radiusKm, else starts a new
+ * place. Places are returned largest first.
+ */
+export function clusterByStart(activities, radiusKm = 45) {
+  const places = [];
+  const sorted = [...activities].sort((a, b) => a.start.localeCompare(b.start));
+  for (const a of sorted) {
+    const p0 = a.segments[0][0];
+    let place = places.find(pl => haversine(pl.anchor, p0) / 1000 < radiusKm);
+    if (!place) { place = { anchor: p0, acts: [] }; places.push(place); }
+    place.acts.push(a);
+  }
+  return places.sort((a, b) => b.acts.length - a.acts.length);
+}
+
+/** Median start point of a place, used to name it. */
+export function centerOf(place) {
+  const lats = place.acts.map(a => a.segments[0][0][0]).sort((x, y) => x - y);
+  const lngs = place.acts.map(a => a.segments[0][0][1]).sort((x, y) => x - y);
+  const mid = Math.floor(lats.length / 2);
+  return [lats[mid], lngs[mid]];
+}
+
+/**
+ * Turn raw activities into the player's scene format:
+ *   [{ title, n, y0, y1, km, acts: [[sportCode, movingSeconds, polyline | polyline[]], ...] }]
+ * Privacy zones are applied before anything else, so hidden points never reach the output.
+ */
+export async function buildScenes(activities, { zones = [], tolerance = 6, minPerPlace = 3, nameOf } = {}) {
+  const prepared = [];
+  for (const a of activities) {
+    const segments = applyZones(a.pts, zones).map(s => simplify(s, tolerance)).filter(s => s.length > 1);
+    if (!segments.length) continue;
+    prepared.push({ ...a, segments, km: segments.reduce((d, s) => d + trackLength(s), 0) / 1000 });
+  }
+
+  const places = clusterByStart(prepared).filter(p => p.acts.length >= minPerPlace);
+  const scenes = [];
+  for (const place of places) {
+    const years = place.acts.map(a => a.start.slice(0, 4)).filter(Boolean).sort();
+    scenes.push({
+      title: nameOf ? await nameOf(centerOf(place)) : `Place ${scenes.length + 1}`,
+      n: place.acts.length,
+      y0: years[0] ?? '',
+      y1: years[years.length - 1] ?? '',
+      km: Math.round(place.acts.reduce((d, a) => d + a.km, 0)),
+      acts: place.acts.map(a => [a.k, a.t, a.segments.length === 1 ? encode(a.segments[0]) : a.segments.map(encode)]),
+    });
+  }
+  return scenes;
+}
