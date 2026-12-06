@@ -5,7 +5,7 @@ heatmap. Streets you've covered once glow faint blue; the ones you repeat burn
 orange and then white. It's one HTML file, so it works offline and makes a good
 screensaver.
 
-**[Live demo](https://USERNAME.github.io/every-route/)** (synthetic routes, not a real person's data)
+**[Live demo](https://jordanmseeley.github.io/every-route/)** (synthetic routes, not a real person's data)
 
 <!-- Add demo.gif here once recorded -->
 
@@ -16,7 +16,7 @@ screensaver.
    (Any folder of GPX, TCX or FIT files works too, e.g. from Garmin Connect.)
 2. **Build your screensaver.**
    ```sh
-   npx github:USERNAME/every-route ./export_12345678 --privacy-zone 45.52,-122.68
+   npx github:jordanmseeley/every-route ./export_12345678 --privacy-zone 45.52,-122.68
    ```
 3. **Open `every-route.html`** in a browser and click for full screen.
    Press → to skip to the next place, H to hide the text.
