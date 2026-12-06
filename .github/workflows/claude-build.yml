@@ -48,3 +48,4 @@ jobs:
           claude_args: |
             --max-turns 40
             --allowedTools "Bash(npm:*),Bash(node:*),Bash(git:*),Bash(gh:*),Read,Write,Edit,Glob,Grep"
+            --append-system-prompt "After you commit and push, open the pull request yourself with gh pr create against main, filling in .github/pull_request_template.md with Closes #<issue number>. Do not post a Create PR link instead."
