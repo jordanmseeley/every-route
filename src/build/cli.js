@@ -56,8 +56,8 @@ async function main() {
   // Frequent start/end points are almost always home or work: hide them unless told not to.
   // Skip any already covered by a zone the user gave.
   const auto = values['no-auto-zones'] ? [] : findFrequentEndpoints(activities)
-    .filter(c => !userZones.some(z => haversine(c, z.center) <= z.radius))
-    .map(center => ({ center, radius: 500 }));
+    .filter(c => !userZones.some(z => haversine(c.center, z.center) <= z.radius))
+    .map(c => ({ center: c.center, radius: Math.max(500, c.radius) }));
   const zones = [...userZones, ...auto].map(z => fuzzZone(z));
   if (auto.length) {
     process.stderr.write(`Auto-hid ${auto.length} frequent start/end points (near ${await nameOf(auto[0].center)}). Use --no-auto-zones to turn this off.\n`);

@@ -34,7 +34,9 @@ export function fuzzZone(zone, rand = Math.random) {
  * Find places where many activities start or end (home, work). Start and end
  * points within `radius` metres are grouped greedily; groups with at least
  * `minCount` points and `minShare` of all endpoints are returned as zone
- * centres (median point), biggest first, at most `max`.
+ * centres (median point), biggest first, at most `max`. Each result is
+ * `{ center, radius }`, where `radius` reaches 50 m past the group's farthest
+ * point from the median, so a zone that size hides the whole group.
  */
 export function findFrequentEndpoints(activities, { radius = 300, minCount = 5, minShare = 0.1, max = 3 } = {}) {
   const groups = [];
@@ -52,7 +54,11 @@ export function findFrequentEndpoints(activities, { radius = 300, minCount = 5, 
     .filter(g => g.pts.length >= minCount && g.pts.length / total >= minShare)
     .sort((a, b) => b.pts.length - a.pts.length)
     .slice(0, max)
-    .map(g => [median(g.pts.map(p => p[0])), median(g.pts.map(p => p[1]))]);
+    .map(g => {
+      const center = [median(g.pts.map(p => p[0])), median(g.pts.map(p => p[1]))];
+      const far = Math.max(...g.pts.map(p => haversine(center, p)));
+      return { center, radius: far + 50 };
+    });
 }
 
 /**

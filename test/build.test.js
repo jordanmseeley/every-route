@@ -148,10 +148,29 @@ test('findFrequentEndpoints finds a clustered start but not scattered ones', () 
   const clustered = Array.from({ length: 6 }, (_, i) => act([home[0] + i * 0.0002, home[1]], [45.1 + i * 0.02, -121.5 + i * 0.03]));
   const found = findFrequentEndpoints(clustered);
   assert.equal(found.length, 1);
-  assert.ok(haversine(found[0], home) < 300);
+  assert.ok(haversine(found[0].center, home) < 300);
 
   const scattered = Array.from({ length: 12 }, (_, i) => act([40 + i * 0.1, -100 + i * 0.1], [41 + i * 0.1, -99 + i * 0.1]));
   assert.deepEqual(findFrequentEndpoints(scattered), []);
+});
+
+test('auto zone radius covers a group spread up to 300 m from its first point', () => {
+  const m = 1 / 111320; // degrees of latitude per metre
+  const home = [45, -122];
+  // The first point is the anchor; the rest are 300 m north or south of it. The
+  // median lands 300 m north, so the south points are 600 m from the centre.
+  const offsets = [0, 300, 300, 300, -300, -300];
+  const pts = offsets.map(o => [home[0] + o * m, home[1]]);
+  // Far-away other ends, spaced out so they never form a group.
+  const acts = pts.map((p, i) => ({ pts: [p, [30 + i, -100 + i]] }));
+  const found = findFrequentEndpoints(acts);
+  assert.equal(found.length, 1);
+  assert.ok(found[0].radius > 500, `radius ${found[0].radius}`);
+  const radius = Math.max(500, found[0].radius); // what the CLI uses
+  for (const p of pts) assert.ok(haversine(p, found[0].center) <= radius, 'endpoint outside zone');
+  // After the CLI's fuzz, every endpoint is still cut (zero jitter, the least cautious case).
+  const zone = fuzzZone({ center: found[0].center, radius });
+  for (const p of pts) assert.deepEqual(applyZones([p, p, p], [zone], () => 0), []);
 });
 
 test('player makes no network requests', async () => {
