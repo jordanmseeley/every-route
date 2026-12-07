@@ -16,7 +16,8 @@ the rules for agents. Those rules override anything a plan or comment implies.
    the issue explaining why, instead of improvising.
 
 ## Code layout
-- `src/build/` — Node CLI: parse export → privacy zones → simplify → cluster into places → inline into the player.
+- `src/build/` — Node CLI: parse export → find frequent endpoints (auto zones) → blur zones → apply privacy zones → simplify → cluster into places → name places (`names.js`) → inline into the player.
+- `docs/ARCHITECTURE.md` — diagrams of the data flow and the delivery loop. Update it when you add a build step, module, dependency or workflow.
 - `src/player/player.html` — the screensaver itself: one HTML file with a `<!--DATA-->` marker.
 - `scripts/make-demo.js` — deterministic synthetic demo data.
 - `test/` — `node --test` suites.

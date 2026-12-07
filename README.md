@@ -64,7 +64,8 @@ This repo is run as a small product loop: the owner uses it, an AI agent
 interviews them about it, findings are logged in [`research/`](research/) and filed
 as issues, the owner approves a plan, and Claude (via GitHub Actions) builds the
 change and opens a PR that a separate reviewer agent checks before the owner merges.
-See [`PRODUCT.md`](PRODUCT.md) for the rules the agents follow.
+See [`PRODUCT.md`](PRODUCT.md) for the rules the agents follow and
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how the pieces fit together.
 
 Code in this repo is largely written by Claude, under the owner's direction and review.
 
