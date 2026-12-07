@@ -231,7 +231,17 @@ addEventListener('click',()=>{try{if(!document.fullscreenElement)document.docume
 addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();skip()}else if(e.key==='h'||e.key==='H')document.body.classList.toggle('clean')});
 let rT=0;addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(()=>{size();if(cur)play()},300)});
 
-const start=d=>{scenes=d;$('msg').remove();size();buildViews();buildOrder();play()};
+// Pick where in the cycle to open, so it doesn't always start on the busiest place.
+// Mid-sized places tend to look best (a handful of recognisable routes at once), so they are likelier:
+// 6-40 activities weigh 3, 41-150 weigh 2, anything else (and both busiest-place views) weigh 1.
+// The "Elsewhere" montage never opens. Only the start changes; the order after it is untouched.
+function openingPos(){
+  const w=order.map(vi=>{const v=views[vi];if(v.montage)return 0;if(vi<2)return 1;const n=v.s.n;return n<=40?3:n<=150?2:1});
+  let r=Math.random()*w.reduce((a,b)=>a+b,0);
+  for(let i=0;i<w.length;i++){r-=w[i];if(r<0)return i}
+  return 0;
+}
+const start=d=>{scenes=d;$('msg').remove();size();buildViews();buildOrder();pos=openingPos();play()};
 const inline=document.getElementById('routes');
 if(inline)start(JSON.parse(inline.textContent));
 else fetch('data.json').then(r=>r.json()).then(start).catch(()=>{$('msg').textContent='Could not load the route data.'});
