@@ -21,10 +21,10 @@ jobs:
       issues: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -36,7 +36,7 @@ jobs:
           allowed_bots: claude
           claude_args: |
             --max-turns 15
-            --allowedTools "Bash(gh:*),Bash(git:*),Bash(npm test),Read,Glob,Grep"
+            --allowedTools "Bash(gh:*),Bash(git:*),Bash(npm test:*),Read,Glob,Grep"
           prompt: |
             You are the reviewer for PR #${{ github.event.pull_request.number }} in ${{ github.repository }}.
             You did not write this code. Review it as the product owner's second pair of eyes.
@@ -50,6 +50,8 @@ jobs:
                - Correctness and edge cases. Run `npm test`.
                - Privacy: no real location data committed, privacy zones still applied before encoding.
                - Is demo/index.html regenerated if the player or build code changed?
-            4. Post one review with `gh pr review`: --approve if it is ready for the owner to merge,
-               otherwise --request-changes with a short, numbered list. Be specific and brief.
+            4. Post one review with `gh pr review --comment` (GitHub won't let you approve or request
+               changes on PRs opened by the Claude app). Start it with a one-line verdict, either
+               "Ready for the owner to merge" or "Changes requested", then a short, numbered list.
+               Be specific and brief.
             Never merge, push or edit files.
