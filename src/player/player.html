@@ -31,7 +31,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 #tip{position:fixed;top:18px;left:50%;transform:translateX(-50%);color:var(--dim);font-size:13px;transition:opacity 1s;pointer-events:none;white-space:nowrap}
 #msg{position:fixed;inset:0;display:grid;place-items:center;color:var(--dim)}
 body.idle{cursor:none}
-body.idle #tip,body.clean #hud,body.clean #key,body.clean #tip{opacity:0}
+body.idle #tip{opacity:0}
+/* text fades out on its own (see FADE_MS) so nothing sits in one spot for hours; H (body.keep) holds it on screen */
+#hud.fade,#key.fade{opacity:0}
+body.keep #hud,body.keep #key{opacity:1}
 @media(max-width:600px){#key{display:none}}
 </style>
 </head>
@@ -45,7 +48,7 @@ body.idle #tip,body.clean #hud,body.clean #key,body.clean #tip{opacity:0}
   <div id="ramp"></div>
   <div id="ramp-l"><span>Once</span><span>Hundreds of times</span></div>
 </div>
-<div id="tip">Click for full screen · → next place · H hides text</div>
+<div id="tip">Click for full screen · → next place · H keeps the text on screen</div>
 <!--DATA-->
 <script>
 {
@@ -55,7 +58,12 @@ const hctx=heat.getContext('2d'),gctx=glow.getContext('2d'),dx=heads.getContext(
 const dens=document.createElement('canvas'),dctx=dens.getContext('2d',{willReadFrequently:true});
 const $=id=>document.getElementById(id);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let scenes=[],views=[],order=[],pos=0,cur=null,raf=0,timer=0,W=0,H=0,DPR=1,K=1,DW=0,DH=0,outImg=null,out32=null;
+// Caption (#hud) shows this long into each view, then fades over its 1.6 s CSS transition. The heat key fades
+// the same way but only in the first view after start. Avoids burn-in on OLED screens.
+const FADE_MS=10000;
+// The "still moving" counter changes at most this often, so it isn't a number spinning every frame.
+const LIVE_MS=1000;
+let fadeT=0,scenes=[],views=[],order=[],pos=0,cur=null,raf=0,timer=0,W=0,H=0,DPR=1,K=1,DW=0,DH=0,outImg=null,out32=null;
 
 // heat ramp: pass count (0-255 in the density buffer) -> colour, on a log scale
 const LUT=new Uint32Array(256);
@@ -211,13 +219,15 @@ function montage(v){
 function run(v,title,done,quick){
   cancelAnimationFrame(raf);clearTimeout(timer);
   const s=v.s;cur=s;clearAll();prepare(v);
+  clearTimeout(fadeT);$('hud').classList.remove('fade');
+  fadeT=setTimeout(()=>{$('hud').classList.add('fade');$('key').classList.add('fade')},FADE_MS);
   $('title').textContent=title;
   $('sub').textContent=s.n.toLocaleString()+' activities · '+(s.y0===s.y1?s.y0:s.y0+'–'+s.y1)+' · '+s.km.toLocaleString()+' km';
   stage.style.opacity=1;
   dctx.setTransform(K,0,0,K,0,0);dctx.globalCompositeOperation='lighter';dctx.lineCap='butt';dctx.lineJoin='round';
   dctx.lineWidth=(s.routes.length>200?1.3:2)/K/ (DPR>1?1:1);
   dctx.strokeStyle='rgb('+s.inc+','+s.inc+','+s.inc+')';
-  const t0=performance.now(),speed=quick?2:1,total=s.routes.length;let lastMap=0;dirty=null;
+  const t0=performance.now(),speed=quick?2:1,total=s.routes.length;let lastMap=0,lastLive=-LIVE_MS;dirty=null;
   const drift=now=>{const z=1+Math.min(1,(now-t0)/50000)*0.05,tf='scale('+z+')';heat.style.transform=glow.style.transform=heads.style.transform=tf};
   if(reduce){
     for(const r of s.routes){const p=new Path2D();p.moveTo(...r.xy[0]);r.xy.forEach((q,i)=>{if(i&&r.gap[i-1])p.moveTo(...q);else p.lineTo(...q)});dctx.stroke(p)}
@@ -243,7 +253,7 @@ function run(v,title,done,quick){
     // about 15 recolours a second, 8 once most routes have finished; nothing drawn means nothing to do
     if(dirty&&(now-lastMap>(moving<total*.1?125:66)||!moving)){colorize();lastMap=now}
     drift(now);
-    $('live').textContent=moving?moving.toLocaleString()+' still moving':'Every route, all at once';
+    if(!moving||now-lastLive>=LIVE_MS){lastLive=now;$('live').textContent=moving?moving.toLocaleString()+' still moving':'Every route, all at once'}
     if(moving)raf=requestAnimationFrame(frame);
     else{const end=now+(quick?3000:8000);const hold=n=>{drift(n);if(n<end)raf=requestAnimationFrame(hold)};raf=requestAnimationFrame(hold);timer=setTimeout(done,quick?3000:8000)}
   };
@@ -258,7 +268,7 @@ function skip(){cancelAnimationFrame(raf);clearTimeout(timer);pos++;if(pos%order
 let idleT=0;const wake=()=>{document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),2500)};
 addEventListener('mousemove',wake);wake();
 addEventListener('click',()=>{try{if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen()}catch(e){}});
-addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();skip()}else if(e.key==='h'||e.key==='H')document.body.classList.toggle('clean')});
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();skip()}else if(e.key==='h'||e.key==='H')document.body.classList.toggle('keep')});
 let rT=0;addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(()=>{size();if(cur)play()},300)});
 
 // Pick where in the cycle to open, so it doesn't always start on the busiest place.

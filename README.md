@@ -23,7 +23,7 @@ screensaver.
    npx github:jordanmseeley/every-route ./export_12345678 --privacy-zone 45.52,-122.68
    ```
 3. **Open `every-route.html`** in a browser and click for full screen.
-   Press → to skip to the next place, H to hide the text.
+   Press → to skip to the next place, H to keep the text on screen (it otherwise fades after 10 seconds).
 
 ## Privacy
 
