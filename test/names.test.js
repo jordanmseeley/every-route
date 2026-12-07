@@ -11,7 +11,7 @@ test('a big city 15 km away beats a small town 2 km away', () => {
 });
 
 test('US names use the state code, others use the country name', () => {
-  assert.equal(placeName([40, -105], [city('Denver', 'US', 'CO', 1e5, 40, -105)]), 'Denver, CO');
+  assert.equal(placeName([40, -105], [city('Portland', 'US', 'OR', 1e5, 40, -105)]), 'Portland, OR');
   assert.equal(placeName([51.5, -0.12], [city('London', 'GB', 'ENG', 1e6, 51.5, -0.12)]), 'London, United Kingdom');
 });
 

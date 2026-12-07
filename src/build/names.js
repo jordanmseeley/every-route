@@ -12,7 +12,7 @@ export function loadCities() {
 
 const cityPoint = c => [c.loc.coordinates[1], c.loc.coordinates[0]];
 
-/** "Denver, CO" in the US, "London, United Kingdom" elsewhere. */
+/** "Portland, OR" in the US, "London, United Kingdom" elsewhere. */
 function label(c) {
   if (c.country === 'US' && c.adminCode) return `${c.name}, ${c.adminCode}`;
   return `${c.name}, ${countries.of(c.country) ?? c.country}`;
