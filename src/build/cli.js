@@ -10,6 +10,7 @@ import { buildScenes } from './scenes.js';
 import { haversine } from './geo.js';
 import { parseZone, fuzzZone, findFrequentEndpoints } from './privacy.js';
 import { inlineData } from './html.js';
+import { loadCities, placeName } from './names.js';
 
 const HELP = `Usage: every-route <export-folder> [options]
 
@@ -47,11 +48,8 @@ async function main() {
   });
   process.stderr.write(`\nFound ${activities.length} activities with GPS tracks.\n`);
 
-  const { getNearestCity } = await import('offline-geocode-city');
-  const nameOf = async ([lat, lng]) => {
-    const c = await getNearestCity(lat, lng);
-    return c ? `${c.cityName}, ${c.countryName}` : `${lat.toFixed(2)}, ${lng.toFixed(2)}`;
-  };
+  const cities = loadCities();
+  const nameOf = async point => placeName(point, cities);
 
   // Frequent start/end points are almost always home or work: hide them unless told not to.
   // Skip any already covered by a zone the user gave.
