@@ -119,6 +119,32 @@ function colorize(full){
   hctx.putImageData(outImg,0,0,x,y,w,h);
   gctx.clearRect(x,y,w,h);gctx.drawImage(heat,x,y,w,h,x,y,w,h);
 }
+// Resample a polyline to n points evenly along its length, so a long ride with thousands of GPS points
+// weighs the same as a short walk with a few dozen when we work out the frame.
+function resample(pts,n){
+  const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+  const L=cum[cum.length-1],out=[];let j=0;
+  for(let k=0;k<n;k++){
+    const d=L*k/(n-1);while(j<pts.length-2&&cum[j+1]<d)j++;
+    const seg=cum[j+1]-cum[j],f=seg?Math.min(1,(d-cum[j])/seg):0;
+    out.push([pts[j][0]+(pts[j+1][0]-pts[j][0])*f,pts[j][1]+(pts[j+1][1]-pts[j][1])*f]);
+  }
+  return out;
+}
+// A place covers everything within 45 km, so it can hold several separate spots. Bucket activity start
+// points into ~3 km cells and keep the routes starting in the busiest cell and its neighbours; the rest
+// still draw, they just may fall off the edges.
+function frameRoutes(s){
+  if(s.main)return s.main;
+  const lat0=s.routes.reduce((a,r)=>a+r.start[1],0)/s.routes.length,
+    cw=3/(111*Math.max(0.2,Math.cos(lat0*Math.PI/180))),ch=3/111,cells=new Map(),key=(i,j)=>i+','+j;
+  const ij=s.routes.map(r=>[Math.floor(r.start[0]/cw),Math.floor(r.start[1]/ch)]);
+  for(const [i,j] of ij)cells.set(key(i,j),(cells.get(key(i,j))||0)+1);
+  let best=null,bn=-1;
+  for(const [i,j] of ij){let c=0;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)c+=cells.get(key(i+a,j+b))||0;if(c>bn){bn=c;best=[i,j]}}
+  s.main=s.routes.filter((r,k)=>Math.abs(ij[k][0]-best[0])<=1&&Math.abs(ij[k][1]-best[1])<=1);
+  return s.main;
+}
 function prepare(v){
   const s=v.s;
   if(!s.routes){
@@ -126,17 +152,21 @@ function prepare(v){
     s.routes=s.acts.map(([k,t,pl])=>{
       const segs=(Array.isArray(pl)?pl:[pl]).map(decode),g=[],gap=[];
       segs.forEach((seg,si)=>seg.forEach((p,i)=>{if(g.length)gap.push((si>0&&i===0)||hav(g[g.length-1],p)>(k==='b'?6:2.5));g.push(p)}));
-      return {k,t,gap,pts:g.map(merc)};
+      return {k,t,gap,start:g[0],pts:g.map(merc)};
     }).filter(r=>r.pts.length>1);
   }
-  const xs=[],ys=[];for(const r of s.routes)for(const p of r.pts){xs.push(p[0]);ys.push(p[1])}
+  // 'all' views (every place but the busiest) frame the main spot only, counting each activity once;
+  // core and wide keep using every raw point
+  const fr=v.fit==='all'?frameRoutes(s):s.routes;
+  const fp=[],xs=[],ys=[];
+  for(const r of fr)for(const p of (v.fit==='all'?resample(r.pts,64):r.pts)){fp.push(p);xs.push(p[0]);ys.push(p[1])}
   xs.sort((a,b)=>a-b);ys.sort((a,b)=>a-b);
   const pick=(a,f)=>a[Math.min(a.length-1,Math.floor(f*(a.length-1)))];
   let x0,x1,y0,y1;
   if(v.fit!=='wide'){
     // centre on the median point and frame where most of the activity happens; routes run off the edges
     const mx=pick(xs,.5),my=pick(ys,.5),d=[];
-    for(const r of s.routes)for(const p of r.pts)d.push(Math.max(Math.abs(p[0]-mx),Math.abs(p[1]-my)));
+    for(const p of fp)d.push(Math.max(Math.abs(p[0]-mx),Math.abs(p[1]-my)));
     d.sort((a,b)=>a-b);const h=pick(d,v.fit==='core'?.62:.8);
     x0=mx-h;x1=mx+h;y0=my-h;y1=my+h;
   }else{x0=pick(xs,.02);x1=pick(xs,.98);y0=pick(ys,.02);y1=pick(ys,.98)}
