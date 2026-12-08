@@ -17,6 +17,7 @@ flowchart LR
   end
 
   subgraph Machine["User's machine: nothing below leaves it"]
+    Osm[("Optional: region.osm.pbf<br/>(user downloads from Geofabrik)")]
     Export[("Export folder<br/>activities.csv + activities/*.gpx|tcx|fit[.gz]")]
 
     subgraph CLI["every-route CLI (src/build/, Node 20+)"]
@@ -26,12 +27,14 @@ flowchart LR
       privacy["privacy.js<br/>auto zones, fuzzZone, applyZones"]
       scenes["scenes.js<br/>simplify, cluster into places"]
       names["names.js<br/>placeName: 'Portland, OR'"]
+      streets["streets.js<br/>read roads, clip, cut zones"]
       geo["geo.js<br/>haversine, simplify"]
       poly["polyline.js<br/>encode tracks"]
       html["html.js<br/>inline JSON into the player"]
     end
 
     fitlib(["fit-file-parser<br/>(npm, MIT)"])
+    pbflib(["pbf<br/>(npm, BSD-3)"])
     cities(["all-the-cities<br/>(npm, MIT; GeoNames data)"])
     template["src/player/player.html<br/>(template with &lt;!--DATA--&gt;)"]
     Out[["every-route.html<br/>one self-contained file"]]
@@ -42,9 +45,12 @@ flowchart LR
   Strava -->|"user downloads the archive"| Export
   Garmin -->|"user copies files"| Export
   Export --> parse
+  Osm -.->|"--streets"| streets
   cli --> parse --> privacy --> scenes --> names --> html
   parse -.-> fitlib
   names -.-> cities
+  streets -.-> pbflib
+  scenes -.-> streets
   privacy -.-> geo
   scenes -.-> geo
   scenes -.-> poly
@@ -66,17 +72,19 @@ Solid arrows show data moving. Dotted arrows show "uses". The only network step 
 | 5. Simplify | `geo.js` `simplify` | Drops points within `--tolerance` metres of the line. |
 | 6. Group | `scenes.js` `clusterByStart` | Activities starting within 45 km form a place. Places with fewer than `--min-per-place` activities are skipped. |
 | 7. Name | `names.js` `placeName` | The best-known city within 30 km (population / (km + 5)²), shown as "City, ST" in the US or "City, Country" elsewhere. Data comes from `all-the-cities`. |
-| 8. Encode and inline | `polyline.js`, `html.js` | Tracks become encoded polylines in a JSON `<script>` inside the player template, with `<` escaped. |
+| 8. Streets (optional) | `streets.js` | With `--streets <file.osm.pbf>`, reads the file piece by piece and keeps roads from residential up (not footways, paths or service roads) that fall inside a place's box. After tracks have had their zones applied, each place's streets are densified, cut at privacy zones (zone radius plus the full 250 m jitter), clipped to the place's box, simplified at twice the track tolerance and encoded. The box is the player's widest frame, stretched to 16:9, with a 10% margin. Without the flag this step does nothing. |
+| 9. Encode and inline | `polyline.js`, `html.js` | Tracks become encoded polylines in a JSON `<script>` inside the player template, with `<` escaped. |
 
 ### The player
 
 - **One file, offline.** It uses no fonts or scripts from the network, and a test fails if one is added. It reads the inline `<script id="routes">`. If that's missing (only during development), it falls back to fetching `data.json`.
 - **Views.** The busiest place gets a close view and a wide view. Places with 6 or more activities each get their own view, framed on their main start spot. Smaller places play one after another in an "Elsewhere" montage. The opening view is weighted towards mid-sized places.
+- **Streets.** If a place has `streets`, they are drawn once per view onto their own canvas under the heat layers: thin gray lines at low opacity. **S** fades the layer in and out.
 - **Drawing.** Routes add light to a density canvas. Changed areas are recoloured through a log-scale heat ramp, blurred into a glow layer and drawn under the moving route heads, all on Canvas 2D.
 
 ### Demo
 
-`scripts/make-demo.js` generates invented, seeded routes and runs them through `scenes.js` and `html.js` to write `demo/index.html`. GitHub Pages publishes that file. It never uses real data.
+`scripts/make-demo.js` generates invented, seeded routes, plus an invented street grid, and runs them through `scenes.js` and `html.js` to write `demo/index.html`. GitHub Pages publishes that file. It never uses real data.
 
 ## How changes ship
 
@@ -115,7 +123,8 @@ flowchart LR
 | Package | Used by | Why |
 |---|---|---|
 | `fit-file-parser` | `parse.js` | Garmin FIT is binary. GPX and TCX are parsed by hand. |
-| `all-the-cities` (and `pbf`) | `names.js` | Offline city list with population and US state codes, for readable place names. Used only during the build, so the player stays small. |
+| `all-the-cities` | `names.js` | Offline city list with population and US state codes, for readable place names. Used only during the build, so the player stays small. |
+| `pbf` | `streets.js` | Reads the OpenStreetMap `.osm.pbf` format (Protocol Buffers) offline for `--streets`. Already installed through `all-the-cities`; now a direct dependency. Build only. |
 | Node built-ins | everywhere | `fs`, `zlib` (gzip), `util.parseArgs`, `Intl.DisplayNames` (country names), `node:test`. |
 
 The player has no dependencies.
