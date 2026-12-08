@@ -80,8 +80,11 @@ const gridStreets = async boxes => {
     const mid = [(b.s + b.n) / 2, (b.w + b.e) / 2];
     const a = anchors.reduce((best, c) => Math.hypot(c[0] - mid[0], c[1] - mid[1]) < Math.hypot(best[0] - mid[0], best[1] - mid[1]) ? c : best);
     const dLat = block * M_LAT, dLng = block / (111320 * Math.cos(a[0] * Math.PI / 180));
-    for (let lat = a[0] + Math.ceil((b.s - a[0]) / dLat) * dLat; lat <= b.n; lat += dLat) lines.push([[lat, b.w], [lat, b.e]]);
-    for (let lng = a[1] + Math.ceil((b.w - a[1]) / dLng) * dLng; lng <= b.e; lng += dLng) lines.push([[b.s, lng], [b.n, lng]]);
+    // every fifth street (about 550 m) is a main road, so zoomed-out views show a sparser map
+    const add = (line, i) => { line.cls = i % 5 === 0 ? 'tertiary' : 'residential'; lines.push(line); };
+    const i0 = Math.ceil((b.s - a[0]) / dLat), j0 = Math.ceil((b.w - a[1]) / dLng);
+    for (let i = i0; a[0] + i * dLat <= b.n; i++) add([[a[0] + i * dLat, b.w], [a[0] + i * dLat, b.e]], i);
+    for (let j = j0; a[1] + j * dLng <= b.e; j++) add([[b.s, a[1] + j * dLng], [b.n, a[1] + j * dLng]], j);
   }
   return lines;
 };

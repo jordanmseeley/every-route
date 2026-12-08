@@ -85,8 +85,9 @@ async function main() {
   if (!scenes.length) throw new Error('No places with enough GPS activities were found.');
 
   if (values.streets) {
-    const bytes = scenes.reduce((n, s) => n + (s.streets ?? []).reduce((m, l) => m + l.length, 0), 0);
-    process.stderr.write(`Streets added to ${scenes.filter(s => s.streets).length} of ${scenes.length} places, ${(bytes / 1e6).toFixed(1)} MB.\n`);
+    const size = s => [...(s.streets ?? []), ...(s.streetsMinor ?? [])].reduce((m, l) => m + l.length, 0);
+    const bytes = scenes.reduce((n, s) => n + size(s), 0);
+    process.stderr.write(`Streets added to ${scenes.filter(s => size(s)).length} of ${scenes.length} places, ${(bytes / 1e6).toFixed(1)} MB.\n`);
   }
 
   const template = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../player/player.html'), 'utf8');

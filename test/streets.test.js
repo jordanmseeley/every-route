@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { readStreets, clipStreets, placeBox, HIGHWAYS } from '../src/build/streets.js';
+import { readStreets, clipStreets, placeBox, isMajor, HIGHWAYS } from '../src/build/streets.js';
 import { buildScenes } from '../src/build/scenes.js';
 import { decode } from '../src/build/polyline.js';
 import { haversine } from '../src/build/geo.js';
@@ -41,6 +41,29 @@ test('reader keeps residential-and-up roads inside the box and nothing else', as
     assert.ok(Math.abs(lats[0] - 45.0) < 1e-6 && Math.abs(lats[1] - 45.01) < 1e-6);
     assert.equal(lines[0].length, 21);
   }
+});
+
+test('reader holds coordinates only for nodes that street ways use', async () => {
+  // 21 nodes of building-like clutter inside the box, referenced by no way, plus the footway and service nodes
+  const clutter = street(9001, [45.002, -122.008], [45.002, -121.992], 21);
+  const file = path.join(await mkdtemp(path.join(tmpdir(), 'every-route-osm-')), 'clutter.osm.pbf');
+  const sorted = [...nodes, ...clutter].sort((a, b) => a.id - b.id);
+  await writeFile(file, makePbf(sorted, ways));
+  const stats = {};
+  const lines = await readStreets(file, [box], stats);
+  assert.equal(lines.length, 2);
+  assert.equal(stats.wayNodes, 21 + 21 + 11, 'only residential, primary and the far street are collected');
+  assert.equal(stats.held, 42, 'only street nodes inside the box are kept, not the 21 clutter, footway or service nodes');
+});
+
+test('buildScenes splits streets into major roads and minor ones', async () => {
+  const acts = [0, 1, 2, 3].map(i => act(45.001 + i * 0.0005, -122.002, i));
+  const major = Object.assign([[45.005, -122.01], [45.005, -121.99]], { cls: 'tertiary' });
+  const minor = Object.assign([[45.006, -122.01], [45.006, -121.99]], { cls: 'residential' });
+  const [scene] = await buildScenes(acts, { rand: () => 0.5, streets: async () => [major, minor] });
+  assert.equal(scene.streets.length, 1);
+  assert.equal(scene.streetsMinor.length, 1);
+  assert.ok(isMajor('secondary_link') && isMajor('tertiary') && !isMajor('residential') && !isMajor('unclassified'));
 });
 
 test('highway filter lists residential up and excludes footways and service roads', () => {

@@ -202,10 +202,13 @@ function prepare(v){
 // routes always stand out. They use the same projection as the routes (set in prepare).
 function drawStreets(s){
   sctx.setTransform(1,0,0,1,0,0);sctx.clearRect(0,0,strc.width,strc.height);
-  if(!s.streets)return;
-  if(!s.streetPts)s.streetPts=s.streets.map(l=>decode(l).map(merc));
+  if(!s.streets&&!s.streetsMinor)return;
+  if(!s.streetPts)s.streetPts={major:(s.streets||[]).map(l=>decode(l).map(merc)),minor:(s.streetsMinor||[]).map(l=>decode(l).map(merc))};
   const [cx,cy,sc]=s.proj,p=new Path2D();
-  for(const l of s.streetPts){l.forEach(([x,y],i)=>{const X=(W/2+(x-cx)*sc)*DPR,Y=(H/2-(y-cy)*sc)*DPR;if(i)p.lineTo(X,Y);else p.moveTo(X,Y)})}
+  // Detail follows scale: a wide view of a metro area gets only tertiary roads and up, or the residential
+  // streets merge into a gray fill. Residential streets join once a pixel is under 5 m across.
+  const mPerPx=6378137*Math.cos(2*Math.atan(Math.exp(cy))-Math.PI/2)/sc,close=mPerPx<5;
+  for(const l of close?s.streetPts.minor.concat(s.streetPts.major):s.streetPts.major){l.forEach(([x,y],i)=>{const X=(W/2+(x-cx)*sc)*DPR,Y=(H/2-(y-cy)*sc)*DPR;if(i)p.lineTo(X,Y);else p.moveTo(X,Y)})}
   sctx.lineWidth=DPR;sctx.lineJoin='round';sctx.strokeStyle='rgba(150,160,172,.2)';sctx.stroke(p);
 }
 function pointAt(r,d){
@@ -305,7 +308,7 @@ function openingPos(){
   for(let i=0;i<w.length;i++){r-=w[i];if(r<0)return i}
   return 0;
 }
-const start=d=>{scenes=d;hasStreets=d.some(s=>s.streets);if(!hasStreets)$('streets-tip').remove();$('msg').remove();size();buildViews();buildOrder();pos=openingPos();play()};
+const start=d=>{scenes=d;hasStreets=d.some(s=>s.streets||s.streetsMinor);if(!hasStreets)$('streets-tip').remove();$('msg').remove();size();buildViews();buildOrder();pos=openingPos();play()};
 const inline=document.getElementById('routes');
 if(inline)start(JSON.parse(inline.textContent));
 else fetch('data.json').then(r=>r.json()).then(start).catch(()=>{$('msg').textContent='Could not load the route data.'});

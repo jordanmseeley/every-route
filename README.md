@@ -52,7 +52,11 @@ an OpenStreetMap extract for your region yourself, the same way as your Strava e
 3. Press **S** in the player to hide or show the streets. In a screensaver, where you
    can't press keys, they show whenever the file has them.
 
-Only roads from residential up are drawn (no footways, paths or service roads), and the
+Only roads from residential up are drawn (no footways, paths or service roads). Zoomed
+out (about 5 m or more per screen pixel, such as the wide view of your busiest place) only
+tertiary roads and up are drawn, so a big city doesn't turn into a gray fill; residential
+streets appear on closer views. Only one extract is read per build, so places outside it
+get no streets. The
 streets are cut out of your privacy zones. Expect roughly 1–5 MB more per city. A
 street grid makes a city easy to identify, so think about that before sharing the HTML
 file. It stays on your machine unless you send it. Without `--streets` nothing changes.

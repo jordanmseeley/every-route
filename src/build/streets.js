@@ -53,8 +53,8 @@ async function readExact(fh, file, pos, len) {
   return buf;
 }
 
-/** Decode one PrimitiveBlock into its string table, dense nodes and ways. */
-function decodeBlock(buf) {
+/** Decode one PrimitiveBlock into its string table, ways and (unless `withNodes` is false) dense nodes. */
+function decodeBlock(buf, withNodes = true) {
   const strings = [], ways = [];
   const nodes = { id: [], lat: [], lon: [] };
   let gran = 100, latOff = 0, lonOff = 0;
@@ -66,7 +66,7 @@ function decodeBlock(buf) {
     else if (tag === 20) lonOff = p.readSVarint();
   }, null);
   function readGroup(tag, _, p) {
-    if (tag === 2) {
+    if (tag === 2 && withNodes) {
       p.readMessage((t, __, q) => {
         if (t === 1) q.readPackedSVarint(nodes.id);
         else if (t === 8) q.readPackedSVarint(nodes.lat);
@@ -86,22 +86,82 @@ function decodeBlock(buf) {
 }
 
 const inAny = (boxes, lat, lng) => boxes.some(b => lat >= b.s && lat <= b.n && lng >= b.w && lng <= b.e);
+const NONE = 2147483647; // "no coordinates yet" in the Int32 coordinate arrays
+
+/** The highway class of a way ('residential', ...) if it is one we draw, else null. */
+function wayClass(b, hw, w) {
+  const k = w.keys.indexOf(hw);
+  if (k < 0) return null;
+  const cls = b.strings[w.vals[k]];
+  return HIGHWAYS.has(cls) ? cls : null;
+}
+
+/** Absolute node ids of a way (refs are stored as differences). */
+function absRefs(w) {
+  let ref = 0;
+  return w.refs.map(d => (ref += d));
+}
+
+/** Sorted, de-duplicated ids in a Float64Array (node ids don't fit in 32 bits). */
+function sortedUnique(chunks, total) {
+  const all = new Float64Array(total);
+  let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  all.sort();
+  let n = 0;
+  for (let i = 0; i < all.length; i++) if (i === 0 || all[i] !== all[i - 1]) all[n++] = all[i];
+  return all.subarray(0, n);
+}
+
+/** Index of `id` in the sorted array `ids`, or -1. */
+function find(ids, id) {
+  let lo = 0, hi = ids.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1, v = ids[mid];
+    if (v === id) return mid;
+    if (v < id) lo = mid + 1; else hi = mid - 1;
+  }
+  return -1;
+}
 
 /**
  * Read road lines from an .osm.pbf file, keeping only roads from HIGHWAYS and
  * only the parts that fall inside one of `boxes` ({ s, w, n, e } in degrees).
- * Memory stays small: only nodes inside a box are held. Needs a file sorted
- * nodes-first, as Geofabrik's are. Returns lines of [lat, lng] points.
+ * Two passes keep memory proportional to the street nodes, not to every node
+ * (a metro area has tens of millions of buildings, trails and so on):
+ *   1. read the ways only and collect the ids of the nodes that kept roads use, sorted;
+ *   2. read the nodes and keep the coordinates of those ids that fall inside a box
+ *      (two Int32 each, found by binary search), then build the lines from the ways.
+ * Needs a file sorted nodes-first, as Geofabrik's are. Returns lines of [lat, lng]
+ * points; each line has a `cls` property with its highway class.
+ * `stats`, if given, is filled in: { wayNodes, held } = street node ids, coordinates kept.
  */
-export async function readStreets(file, boxes) {
+export async function readStreets(file, boxes, stats = {}) {
   if (!boxes.length) return [];
   const all = {
     s: Math.min(...boxes.map(b => b.s)), n: Math.max(...boxes.map(b => b.n)),
     w: Math.min(...boxes.map(b => b.w)), e: Math.max(...boxes.map(b => b.e)),
   };
-  const coords = new Map(); // node id -> [lat, lng], for nodes inside a box
+
+  // Pass 1: which nodes do the roads we keep refer to?
+  const chunks = [];
+  let total = 0;
+  for await (const buf of dataBlobs(file)) {
+    const b = decodeBlock(buf, false);
+    const hw = b.strings.indexOf('highway');
+    if (hw < 0) continue;
+    const found = [];
+    for (const w of b.ways) if (wayClass(b, hw, w)) for (const id of absRefs(w)) found.push(id);
+    if (found.length) { chunks.push(Float64Array.from(found)); total += found.length; }
+  }
+  const ids = sortedUnique(chunks, total);
+  chunks.length = 0;
+  stats.wayNodes = ids.length;
+
+  // Pass 2: coordinates for those nodes only, then the lines.
+  const lat = new Int32Array(ids.length).fill(NONE), lng = new Int32Array(ids.length).fill(NONE);
+  let held = 0, seenWay = false;
   const lines = [];
-  let seenWay = false;
   for await (const buf of dataBlobs(file)) {
     const b = decodeBlock(buf);
     if (b.nodes.id.length) {
@@ -109,8 +169,12 @@ export async function readStreets(file, boxes) {
       let id = 0, la = 0, lo = 0;
       for (let i = 0; i < b.nodes.id.length; i++) {
         id += b.nodes.id[i]; la += b.nodes.lat[i]; lo += b.nodes.lon[i];
-        const lat = (b.latOff + b.gran * la) * 1e-9, lng = (b.lonOff + b.gran * lo) * 1e-9;
-        if (lat >= all.s && lat <= all.n && lng >= all.w && lng <= all.e && inAny(boxes, lat, lng)) coords.set(id, [lat, lng]);
+        const y = (b.latOff + b.gran * la) * 1e-9, x = (b.lonOff + b.gran * lo) * 1e-9;
+        // box test first: most nodes never reach the binary search
+        if (!(y >= all.s && y <= all.n && x >= all.w && x <= all.e && inAny(boxes, y, x))) continue;
+        const k = find(ids, id);
+        if (k < 0) continue; // not part of a street we keep
+        lat[k] = Math.round(y * 1e7); lng[k] = Math.round(x * 1e7); held++;
       }
     }
     if (!b.ways.length) continue;
@@ -118,20 +182,24 @@ export async function readStreets(file, boxes) {
     const hw = b.strings.indexOf('highway');
     if (hw < 0) continue;
     for (const w of b.ways) {
-      const k = w.keys.indexOf(hw);
-      if (k < 0 || !HIGHWAYS.has(b.strings[w.vals[k]])) continue;
-      let ref = 0, cur = [];
-      for (const d of w.refs) {
-        ref += d;
-        const pt = coords.get(ref);
-        if (pt) cur.push(pt);
-        else { if (cur.length > 1) lines.push(cur); cur = []; } // node outside every box: break the line
+      const cls = wayClass(b, hw, w);
+      if (!cls) continue;
+      let cur = [];
+      const flush = () => { if (cur.length > 1) { cur.cls = cls; lines.push(cur); } cur = []; };
+      for (const ref of absRefs(w)) {
+        const k = find(ids, ref);
+        if (k >= 0 && lat[k] !== NONE) cur.push([lat[k] * 1e-7, lng[k] * 1e-7]);
+        else flush(); // node outside every box: break the line
       }
-      if (cur.length > 1) lines.push(cur);
+      flush();
     }
   }
+  stats.held = held;
   return lines;
 }
+
+/** Roads that stay on the map when zoomed out: tertiary and up, with their links. The rest only show close up. */
+export const isMajor = cls => cls !== 'unclassified' && cls !== 'residential';
 
 /**
  * The area of a place worth drawing streets for. The build doesn't know the screen,

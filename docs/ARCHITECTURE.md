@@ -79,7 +79,7 @@ Solid arrows show data moving. Dotted arrows show "uses". The only network step 
 
 - **One file, offline.** It uses no fonts or scripts from the network, and a test fails if one is added. It reads the inline `<script id="routes">`. If that's missing (only during development), it falls back to fetching `data.json`.
 - **Views.** The busiest place gets a close view and a wide view. Places with 6 or more activities each get their own view, framed on their main start spot. Smaller places play one after another in an "Elsewhere" montage. The opening view is weighted towards mid-sized places.
-- **Streets.** If a place has `streets`, they are drawn once per view onto their own canvas under the heat layers: thin gray lines at low opacity. **S** fades the layer in and out.
+- **Streets.** If a place has `streets`, they are drawn once per view onto their own canvas under the heat layers: thin gray lines at low opacity. **S** fades the layer in and out. The build writes two tiers (`streets`: tertiary and up; `streetsMinor`: residential and unclassified), and the player draws the minor tier only when a view is close (under 5 m per pixel). The reader makes two passes over the `.osm.pbf`: the first collects the node ids of kept roads, the second keeps coordinates only for those, so memory follows street nodes, not all nodes.
 - **Drawing.** Routes add light to a density canvas. Changed areas are recoloured through a log-scale heat ramp, blurred into a glow layer and drawn under the moving route heads, all on Canvas 2D.
 
 ### Demo
