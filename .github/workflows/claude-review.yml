@@ -34,6 +34,10 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # PRs opened by the builder come from the Claude app's bot; review those too.
           allowed_bots: claude
+          # The action blocks commands that run PR code (npm test) unless the author is
+          # confirmed to have write access, which the Claude bot isn't. Trust only the
+          # builder's PRs and the owner's; keep the restriction for anyone else.
+          restrict_untrusted_prs: ${{ github.event.pull_request.user.login != 'claude[bot]' && github.event.pull_request.author_association != 'OWNER' }}
           claude_args: |
             --max-turns 15
             --allowedTools "Bash(gh:*),Bash(git:*),Bash(npm test:*),Read,Glob,Grep"
