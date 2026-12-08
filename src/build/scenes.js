@@ -1,6 +1,7 @@
 import { haversine, simplify, trackLength } from './geo.js';
 import { encode } from './polyline.js';
 import { applyZones } from './privacy.js';
+import { placeBox, clipStreets } from './streets.js';
 
 /**
  * Group activities into places by where they start. Greedy: each activity joins
@@ -29,10 +30,12 @@ export function centerOf(place) {
 
 /**
  * Turn raw activities into the player's scene format:
- *   [{ title, n, y0, y1, km, acts: [[sportCode, movingSeconds, polyline | polyline[]], ...] }]
+ *   [{ title, n, y0, y1, km, acts: [[sportCode, movingSeconds, polyline | polyline[]], ...], streets?: polyline[] }]
+ * `streets`, if given, is an async function: it gets one box per place and returns street lines
+ * ([lat, lng] points). They are clipped and zone-cut here, after the tracks, with a looser tolerance.
  * Privacy zones are applied before anything else, so hidden points never reach the output.
  */
-export async function buildScenes(activities, { zones = [], tolerance = 6, minPerPlace = 3, nameOf, rand = Math.random } = {}) {
+export async function buildScenes(activities, { zones = [], tolerance = 6, minPerPlace = 3, nameOf, streets, rand = Math.random } = {}) {
   const prepared = [];
   for (const a of activities) {
     const segments = applyZones(a.pts, zones, rand).map(s => simplify(s, tolerance)).filter(s => s.length > 1);
@@ -51,6 +54,14 @@ export async function buildScenes(activities, { zones = [], tolerance = 6, minPe
       y1: years[years.length - 1] ?? '',
       km: Math.round(place.acts.reduce((d, a) => d + a.km, 0)),
       acts: place.acts.map(a => [a.k, a.t, a.segments.length === 1 ? encode(a.segments[0]) : a.segments.map(encode)]),
+    });
+  }
+  if (streets && scenes.length) {
+    const boxes = places.map(p => placeBox(p.acts.flatMap(a => a.segments)));
+    const lines = await streets(boxes);
+    scenes.forEach((scene, i) => {
+      const layer = clipStreets(lines, boxes[i], zones, tolerance * 2);
+      if (layer.length) scene.streets = layer;
     });
   }
   return scenes;

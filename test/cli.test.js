@@ -65,3 +65,41 @@ test('CLI auto-hides a frequent start point', async () => {
     }
   }
 });
+
+test('CLI adds streets from an .osm.pbf with --streets, and not without it', async () => {
+  const { makePbf, street } = await import('./osm-fixture.js');
+  const dir = await mkdtemp(path.join(tmpdir(), 'every-route-'));
+  await mkdir(path.join(dir, 'activities'));
+  const rows = ['Activity ID,Activity Date,Activity Name,Activity Type,Elapsed Time,Moving Time,Filename'];
+  for (let i = 0; i < 4; i++) {
+    const file = `activities/${i}.gpx`;
+    await writeFile(path.join(dir, file), gpx(45 + i * 0.001, -122));
+    rows.push(`${i},"May 1, 2025, 8:00:00 AM","Run ${i}",Run,1900,1800,${file}`);
+  }
+  await writeFile(path.join(dir, 'activities.csv'), rows.join('\n'));
+
+  // invented streets: an east-west road through the zone, and another clear of it
+  const nodes = [...street(1, [45.0, -122.01], [45.0, -121.99], 21), ...street(101, [45.01, -122.01], [45.01, -121.99], 21)];
+  const ways = [
+    { id: 1, highway: 'residential', refs: nodes.slice(0, 21).map(n => n.id) },
+    { id: 2, highway: 'tertiary', refs: nodes.slice(21).map(n => n.id) },
+  ];
+  const pbf = path.join(dir, 'city.osm.pbf');
+  await writeFile(pbf, makePbf(nodes, ways));
+
+  const read = async out => JSON.parse(/<script id="routes" type="application\/json">([\s\S]*?)<\/script>/.exec(await readFile(out, 'utf8'))[1]);
+
+  const withOut = path.join(dir, 'with.html');
+  const { stderr } = await run('node', [cli, dir, '-o', withOut, '-p', '45.01,-122,150', '--streets', pbf]);
+  assert.match(stderr, /Streets added to 1 of 1 places/);
+  const [scene] = await read(withOut);
+  assert.ok(scene.streets.length >= 2);
+  for (const pl of scene.streets) for (const p of decode(pl)) assert.ok(haversine(p, [45.01, -122]) > 150);
+
+  const withoutOut = path.join(dir, 'without.html');
+  await run('node', [cli, dir, '-o', withoutOut, '-p', '45.01,-122,150']);
+  const [plain] = await read(withoutOut);
+  assert.equal(plain.streets, undefined);
+
+  await assert.rejects(run('node', [cli, dir, '-o', withoutOut, '--streets', path.join(dir, 'missing.osm.pbf')]), err => /Can't read the streets file/.test(err.stderr));
+});

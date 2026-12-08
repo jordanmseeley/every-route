@@ -28,6 +28,7 @@
   "license": "MIT",
   "dependencies": {
     "all-the-cities": "^3.1.0",
-    "fit-file-parser": "^6.2.10"
+    "fit-file-parser": "^6.2.10",
+    "pbf": "^3.3.0"
   }
 }
