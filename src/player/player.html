@@ -15,6 +15,9 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 #stage{position:fixed;inset:0;transition:opacity 2.4s ease}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 50%}
+/* faint street map under the routes (only when the file was built with --streets); S fades it out */
+#streets{transition:opacity .8s ease}
+body.nostreets #streets{opacity:0}
 #glow{filter:blur(7px);opacity:.75;mix-blend-mode:screen}
 #heads{mix-blend-mode:screen}
 #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6) 100%)}
@@ -22,6 +25,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hi
 #hud h1{margin:0;font-weight:300;font-size:clamp(26px,3.6vw,48px);line-height:1.05;letter-spacing:-.01em;text-wrap:balance}
 #hud p{margin:.45em 0 0;color:var(--dim);font-size:clamp(13px,1.15vw,16px);font-weight:500}
 #live{font-variant-numeric:tabular-nums}
+#hint{min-height:1.4em}
 #key{position:fixed;right:max(4vw,20px);bottom:max(4vh,20px);color:var(--dim);font-size:13px;transition:opacity 1.6s ease;pointer-events:none;display:grid;gap:8px;justify-items:end}
 #ramp{width:180px;height:6px;border-radius:3px;background:linear-gradient(90deg,#0d2a6b,#2f6bff,#ff7a1a,#ffd34d,#fff)}
 #ramp-l{display:flex;justify-content:space-between;width:180px}
@@ -39,22 +43,22 @@ body.keep #hud,body.keep #key{opacity:1}
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="heat"></canvas><canvas id="glow"></canvas><canvas id="heads"></canvas></div>
+<div id="stage"><canvas id="streets"></canvas><canvas id="heat"></canvas><canvas id="glow"></canvas><canvas id="heads"></canvas></div>
 <div id="vig"></div>
 <div id="msg">Loading routes…</div>
-<div id="hud"><h1 id="title"></h1><p id="sub"></p><p id="live"></p></div>
+<div id="hud"><h1 id="title"></h1><p id="sub"></p><p id="live"></p><p id="hint"></p></div>
 <div id="key">
   <div id="dots"><span><i style="background:#ffc46b"></i>Walks and hikes</span><span><i style="background:#ff6a4a"></i>Runs</span><span><i style="background:#7fd4ff"></i>Rides</span></div>
   <div id="ramp"></div>
   <div id="ramp-l"><span>Once</span><span>Hundreds of times</span></div>
 </div>
-<div id="tip">Click for full screen · → next place · H keeps the text on screen</div>
+<div id="tip">Click for full screen · → next place · H keeps the text on screen<span id="streets-tip"> · S shows or hides streets</span></div>
 <!--DATA-->
 <script>
 {
 const HEAD={w:[255,196,107],h:[255,196,107],r:[255,106,74],b:[127,212,255]};
-const stage=document.getElementById('stage'),heat=document.getElementById('heat'),glow=document.getElementById('glow'),heads=document.getElementById('heads');
-const hctx=heat.getContext('2d'),gctx=glow.getContext('2d'),dx=heads.getContext('2d');
+const stage=document.getElementById('stage'),heat=document.getElementById('heat'),glow=document.getElementById('glow'),heads=document.getElementById('heads'),strc=document.getElementById('streets');
+const hctx=heat.getContext('2d'),gctx=glow.getContext('2d'),dx=heads.getContext('2d'),sctx=strc.getContext('2d');
 const dens=document.createElement('canvas'),dctx=dens.getContext('2d',{willReadFrequently:true});
 const $=id=>document.getElementById(id);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -63,7 +67,7 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FADE_MS=10000;
 // The "still moving" counter changes at most this often, so it isn't a number spinning every frame.
 const LIVE_MS=1000;
-let fadeT=0,scenes=[],views=[],order=[],pos=0,cur=null,raf=0,timer=0,W=0,H=0,DPR=1,K=1,DW=0,DH=0,outImg=null,out32=null;
+let hasStreets=false,fadeT=0,scenes=[],views=[],order=[],pos=0,cur=null,raf=0,timer=0,W=0,H=0,DPR=1,K=1,DW=0,DH=0,outImg=null,out32=null;
 
 // heat ramp: pass count (0-255 in the density buffer) -> colour, on a log scale
 const LUT=new Uint32Array(256);
@@ -97,7 +101,7 @@ function buildOrder(){
 }
 function size(){
   DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
-  heads.width=W*DPR;heads.height=H*DPR;
+  heads.width=strc.width=W*DPR;heads.height=strc.height=H*DPR;
   // the density buffer and its coloured copy run at up to 1920 px wide, then scale to the screen
   K=Math.min(1,1920/W)/DPR;DW=Math.round(W*DPR*K);DH=Math.round(H*DPR*K);
   for(const c of [dens,heat,glow]){c.width=DW;c.height=DH}
@@ -182,6 +186,7 @@ function prepare(v){
   if(x1-x0<minSpan){const m=(x0+x1)/2;x0=m-minSpan/2;x1=m+minSpan/2}
   if(y1-y0<minSpan){const m=(y0+y1)/2;y0=m-minSpan/2;y1=m+minSpan/2}
   const pad=0.08,sc=Math.min(W*(1-2*pad)/(x1-x0),H*(1-2*pad)/(y1-y0)),cx=(x0+x1)/2,cy=(y0+y1)/2;
+  s.proj=[cx,cy,sc];
   const n=s.routes.length,big=n>100,ts=s.routes.map(r=>r.t).sort((a,b)=>a-b),tRef=ts[Math.floor(ts.length*.9)]||1;
   for(const r of s.routes){
     r.xy=r.pts.map(([x,y])=>[(W/2+(x-cx)*sc)*DPR,(H/2-(y-cy)*sc)*DPR]);
@@ -193,6 +198,16 @@ function prepare(v){
   // each pass adds this much to the density buffer: small, so a street walked 80 times reaches white
   s.inc=big?3:n>20?5:8;
 }
+// Streets are drawn once per view onto their own canvas under the heat layers: thin, gray and dim, so the
+// routes always stand out. They use the same projection as the routes (set in prepare).
+function drawStreets(s){
+  sctx.setTransform(1,0,0,1,0,0);sctx.clearRect(0,0,strc.width,strc.height);
+  if(!s.streets)return;
+  if(!s.streetPts)s.streetPts=s.streets.map(l=>decode(l).map(merc));
+  const [cx,cy,sc]=s.proj,p=new Path2D();
+  for(const l of s.streetPts){l.forEach(([x,y],i)=>{const X=(W/2+(x-cx)*sc)*DPR,Y=(H/2-(y-cy)*sc)*DPR;if(i)p.lineTo(X,Y);else p.moveTo(X,Y)})}
+  sctx.lineWidth=DPR;sctx.lineJoin='round';sctx.strokeStyle='rgba(150,160,172,.2)';sctx.stroke(p);
+}
 function pointAt(r,d){
   while(r.i<r.cum.length-2&&r.cum[r.i+1]<d)r.i++;
   const a=r.xy[r.i],b=r.xy[r.i+1];
@@ -202,7 +217,7 @@ function pointAt(r,d){
 }
 function clearAll(){
   dctx.setTransform(1,0,0,1,0,0);dctx.globalCompositeOperation='source-over';dctx.fillStyle='#000';dctx.fillRect(0,0,DW,DH);
-  hctx.clearRect(0,0,DW,DH);gctx.clearRect(0,0,DW,DH);dx.clearRect(0,0,heads.width,heads.height);
+  hctx.clearRect(0,0,DW,DH);gctx.clearRect(0,0,DW,DH);dx.clearRect(0,0,heads.width,heads.height);sctx.clearRect(0,0,strc.width,strc.height);
 }
 function play(){
   cancelAnimationFrame(raf);clearTimeout(timer);
@@ -218,7 +233,7 @@ function montage(v){
 }
 function run(v,title,done,quick){
   cancelAnimationFrame(raf);clearTimeout(timer);
-  const s=v.s;cur=s;clearAll();prepare(v);
+  const s=v.s;cur=s;clearAll();prepare(v);drawStreets(s);
   clearTimeout(fadeT);$('hud').classList.remove('fade');
   fadeT=setTimeout(()=>{$('hud').classList.add('fade');$('key').classList.add('fade')},FADE_MS);
   $('title').textContent=title;
@@ -228,7 +243,7 @@ function run(v,title,done,quick){
   dctx.lineWidth=(s.routes.length>200?1.3:2)/K/ (DPR>1?1:1);
   dctx.strokeStyle='rgb('+s.inc+','+s.inc+','+s.inc+')';
   const t0=performance.now(),speed=quick?2:1,total=s.routes.length;let lastMap=0,lastLive=-LIVE_MS;dirty=null;
-  const drift=now=>{const z=1+Math.min(1,(now-t0)/50000)*0.05,tf='scale('+z+')';heat.style.transform=glow.style.transform=heads.style.transform=tf};
+  const drift=now=>{const z=1+Math.min(1,(now-t0)/50000)*0.05,tf='scale('+z+')';heat.style.transform=glow.style.transform=heads.style.transform=strc.style.transform=tf};
   if(reduce){
     for(const r of s.routes){const p=new Path2D();p.moveTo(...r.xy[0]);r.xy.forEach((q,i)=>{if(i&&r.gap[i-1])p.moveTo(...q);else p.lineTo(...q)});dctx.stroke(p)}
     colorize(true);$('live').textContent='';timer=setTimeout(done,quick?5000:14000);return;
@@ -268,7 +283,16 @@ function skip(){cancelAnimationFrame(raf);clearTimeout(timer);pos++;if(pos%order
 let idleT=0;const wake=()=>{document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add('idle'),2500)};
 addEventListener('mousemove',wake);wake();
 addEventListener('click',()=>{try{if(!document.fullscreenElement)document.documentElement.requestFullscreen().catch(()=>{});else document.exitFullscreen()}catch(e){}});
-addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();skip()}else if(e.key==='h'||e.key==='H')document.body.classList.toggle('keep')});
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();skip()}else if(e.key==='h'||e.key==='H')document.body.classList.toggle('keep');else if((e.key==='s'||e.key==='S')&&hasStreets)toggleStreets()});
+// S shows or hides the street layer. A short hint appears in the caption, but only while the caption is on screen.
+let hintT=0;
+function toggleStreets(){
+  const off=document.body.classList.toggle('nostreets');
+  if(!$('hud').classList.contains('fade')||document.body.classList.contains('keep')){
+    $('hint').textContent=off?'Streets hidden · S shows them':'Streets shown · S hides them';
+    clearTimeout(hintT);hintT=setTimeout(()=>{$('hint').textContent=''},3000);
+  }
+}
 let rT=0;addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(()=>{size();if(cur)play()},300)});
 
 // Pick where in the cycle to open, so it doesn't always start on the busiest place.
@@ -281,7 +305,7 @@ function openingPos(){
   for(let i=0;i<w.length;i++){r-=w[i];if(r<0)return i}
   return 0;
 }
-const start=d=>{scenes=d;$('msg').remove();size();buildViews();buildOrder();pos=openingPos();play()};
+const start=d=>{scenes=d;hasStreets=d.some(s=>s.streets);if(!hasStreets)$('streets-tip').remove();$('msg').remove();size();buildViews();buildOrder();pos=openingPos();play()};
 const inline=document.getElementById('routes');
 if(inline)start(JSON.parse(inline.textContent));
 else fetch('data.json').then(r=>r.json()).then(start).catch(()=>{$('msg').textContent='Could not load the route data.'});

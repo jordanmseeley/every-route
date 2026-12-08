@@ -72,7 +72,21 @@ const nameOf = async ([lat, lng]) => {
   return names[best];
 };
 
-const scenes = await buildScenes(acts, { nameOf });
+// An invented street grid under each place, on the same 110 m blocks the walks follow. It uses no random
+// numbers, so the routes above don't change. (Rides follow a made-up trail, so they leave the grid.)
+const gridStreets = async boxes => {
+  const lines = [];
+  for (const b of boxes) {
+    const mid = [(b.s + b.n) / 2, (b.w + b.e) / 2];
+    const a = anchors.reduce((best, c) => Math.hypot(c[0] - mid[0], c[1] - mid[1]) < Math.hypot(best[0] - mid[0], best[1] - mid[1]) ? c : best);
+    const dLat = block * M_LAT, dLng = block / (111320 * Math.cos(a[0] * Math.PI / 180));
+    for (let lat = a[0] + Math.ceil((b.s - a[0]) / dLat) * dLat; lat <= b.n; lat += dLat) lines.push([[lat, b.w], [lat, b.e]]);
+    for (let lng = a[1] + Math.ceil((b.w - a[1]) / dLng) * dLng; lng <= b.e; lng += dLng) lines.push([[b.s, lng], [b.n, lng]]);
+  }
+  return lines;
+};
+
+const scenes = await buildScenes(acts, { nameOf, streets: gridStreets });
 const template = await readFile(new URL('../src/player/player.html', import.meta.url), 'utf8');
 await writeFile(new URL('../demo/index.html', import.meta.url), inlineData(template, scenes));
 console.log(`demo/index.html: ${scenes.length} places, ${acts.length} synthetic activities`);
