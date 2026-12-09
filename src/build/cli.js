@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // every-route: turn a Strava bulk export (or a folder of GPX/TCX/FIT files)
 // into one self-contained HTML screensaver.
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, access } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import { haversine } from './geo.js';
 import { parseZone, fuzzZone, findFrequentEndpoints } from './privacy.js';
 import { inlineData } from './html.js';
 import { loadCities, placeName } from './names.js';
+import { readStreets } from './streets.js';
 
 const HELP = `Usage: every-route <export-folder> [options]
 
@@ -21,6 +22,10 @@ Options:
       --no-auto-zones          Don't auto-hide frequent start/end points (home, work)
       --min-per-place <n>      Skip places with fewer activities (default 3)
       --tolerance <metres>     Track simplification tolerance (default 6)
+      --streets <file>         Draw faint streets under the routes, from an OpenStreetMap
+                               .osm.pbf extract you downloaded (e.g. from Geofabrik). Press S
+                               to toggle. Adds 1-5 MB per city, and a street grid makes a city
+                               easy to recognise if you share the HTML.
   -h, --help                   Show this help
 `;
 
@@ -33,6 +38,7 @@ async function main() {
       'no-auto-zones': { type: 'boolean', default: false },
       'min-per-place': { type: 'string', default: '3' },
       tolerance: { type: 'string', default: '6' },
+      streets: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -41,6 +47,9 @@ async function main() {
     process.exit(values.help ? 0 : 1);
   }
 
+  if (values.streets) {
+    await access(values.streets).catch(() => { throw new Error(`Can't read the streets file ${values.streets}`); });
+  }
   const userZones = values['privacy-zone'].map(parseZone);
 
   const activities = await loadExport(positionals[0], {
@@ -68,8 +77,18 @@ async function main() {
     tolerance: Number(values.tolerance),
     minPerPlace: Number(values['min-per-place']),
     nameOf,
+    streets: values.streets && (boxes => {
+      process.stderr.write(`Reading streets from ${values.streets} (this can take a minute for a big file)\n`);
+      return readStreets(values.streets, boxes);
+    }),
   });
   if (!scenes.length) throw new Error('No places with enough GPS activities were found.');
+
+  if (values.streets) {
+    const size = s => [...(s.streets ?? []), ...(s.streetsMinor ?? [])].reduce((m, l) => m + l.length, 0);
+    const bytes = scenes.reduce((n, s) => n + size(s), 0);
+    process.stderr.write(`Streets added to ${scenes.filter(s => size(s)).length} of ${scenes.length} places, ${(bytes / 1e6).toFixed(1)} MB.\n`);
+  }
 
   const template = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../player/player.html'), 'utf8');
   await writeFile(values.out, inlineData(template, scenes));

@@ -23,7 +23,7 @@ screensaver.
    npx github:jordanmseeley/every-route ./export_12345678 --privacy-zone 45.52,-122.68
    ```
 3. **Open `every-route.html`** in a browser and click for full screen.
-   Press → to skip to the next place, H to keep the text on screen (it otherwise fades after 10 seconds).
+   Press → to skip to the next place, H to keep the text on screen (it otherwise fades after 10 seconds), S to toggle streets if you built with `--streets`.
 
 ## Privacy
 
@@ -41,6 +41,26 @@ ends don't reveal the zone's centre. To choose zones yourself:
 Repeat the flag for home, work, a parent's house and so on. Points inside a zone are
 removed before anything is written, and routes are split there, so no line crosses it.
 
+## Optional: faint streets under the routes
+
+Add a gray street map under the glow. Maps never come from the network: you download
+an OpenStreetMap extract for your region yourself, the same way as your Strava export.
+
+1. Download the `.osm.pbf` for your region from [Geofabrik](https://download.geofabrik.de/),
+   for example `oregon-latest.osm.pbf` for Portland, OR.
+2. Build with it: `every-route ./export_12345678 --streets oregon-latest.osm.pbf`
+3. Press **S** in the player to hide or show the streets. In a screensaver, where you
+   can't press keys, they show whenever the file has them.
+
+Only roads from residential up are drawn (no footways, paths or service roads). Zoomed
+out (about 5 m or more per screen pixel, such as the wide view of your busiest place) only
+tertiary roads and up are drawn, so a big city doesn't turn into a gray fill; residential
+streets appear on closer views. Only one extract is read per build, so places outside it
+get no streets. The
+streets are cut out of your privacy zones. Expect roughly 1–5 MB more per city. A
+street grid makes a city easy to identify, so think about that before sharing the HTML
+file. It stays on your machine unless you send it. Without `--streets` nothing changes.
+
 ## Use it as a screensaver
 
 - **macOS:** install [WebViewScreenSaver](https://github.com/liquidx/webviewscreensaver),
@@ -56,6 +76,7 @@ every-route <export-folder> [options]
       --no-auto-zones          Don't auto-hide frequent start/end points
       --min-per-place <n>      Skip places with fewer activities (default 3)
       --tolerance <metres>     Track simplification tolerance (default 6)
+      --streets <file>         Faint streets under the routes, from an OpenStreetMap .osm.pbf
 ```
 
 ## How this project is built
