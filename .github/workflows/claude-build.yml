@@ -43,6 +43,10 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           label_trigger: approved
+          # @claude on a PR: the action blocks commands that run PR code (npm test,
+          # npm run demo) unless the PR author is confirmed to have write access, which
+          # the Claude bot isn't. Trust only the builder's PRs and the owner's.
+          restrict_untrusted_prs: ${{ (github.event.issue.user.login || github.event.pull_request.user.login) != 'claude[bot]' && (github.event.issue.author_association || github.event.pull_request.author_association) != 'OWNER' }}
           additional_permissions: |
             actions: read
           claude_args: |
