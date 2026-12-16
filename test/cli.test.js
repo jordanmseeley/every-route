@@ -103,3 +103,19 @@ test('CLI adds streets from an .osm.pbf with --streets, and not without it', asy
 
   await assert.rejects(run('node', [cli, dir, '-o', withoutOut, '--streets', path.join(dir, 'missing.osm.pbf')]), err => /Can't read the streets file/.test(err.stderr));
 });
+
+test('CLI prints its version', async () => {
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+  const { stdout } = await run('node', [cli, '--version']);
+  assert.equal(stdout.trim(), version);
+});
+
+test('CLI rejects numeric options that are not numbers, before reading anything', async () => {
+  // Number('abc') is NaN, and simplify(pts, NaN) would quietly turn every route into a straight line
+  await assert.rejects(run('node', [cli, 'no-such-folder', '--tolerance', 'abc']), err => /--tolerance must be a number/.test(err.stderr));
+  await assert.rejects(run('node', [cli, 'no-such-folder', '--min-per-place', '0']), err => /--min-per-place must be a whole number/.test(err.stderr));
+});
+
+test('CLI explains a missing export folder', async () => {
+  await assert.rejects(run('node', [cli, path.join(tmpdir(), 'every-route-missing-folder')]), err => /Can't find the export folder/.test(err.stderr));
+});

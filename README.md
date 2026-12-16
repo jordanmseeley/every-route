@@ -23,7 +23,35 @@ screensaver.
    npx github:jordanmseeley/every-route ./export_12345678 --privacy-zone 45.52,-122.68
    ```
 3. **Open `every-route.html`** in a browser and click for full screen.
-   Press → to skip to the next place, H to keep the text on screen (it otherwise fades after 10 seconds), S to toggle streets if you built with `--streets`.
+
+The first `npx` run downloads the tool and its offline city list (about 8 MB). After that it
+works without a network connection.
+
+### Other ways to install
+
+```sh
+# install once, then run `every-route` from anywhere
+npm install -g github:jordanmseeley/every-route
+every-route ./export_12345678
+
+# or from a clone
+git clone https://github.com/jordanmseeley/every-route.git
+cd every-route && npm ci
+node src/build/cli.js ./export_12345678
+```
+
+## Controls
+
+| Key | What it does |
+|---|---|
+| Click | Full screen on or off |
+| → or Space | Skip to the next place |
+| H | Keep the caption and key on screen (otherwise they fade after 10 seconds) |
+| S | Show or hide streets (only in files built with `--streets`) |
+
+The page opens on a different place each time and cycles through all of them. Your busiest
+place gets a close view and a wide view; places with a handful of activities play together
+as "Elsewhere".
 
 ## Privacy
 
@@ -70,14 +98,43 @@ file. It stays on your machine unless you send it. Without `--streets` nothing c
 ## Options
 
 ```
-every-route <export-folder> [options]
-  -o, --out <file>             Output file (default: every-route.html)
-  -p, --privacy-zone <spec>    lat,lng or lat,lng,metres (repeatable)
-      --no-auto-zones          Don't auto-hide frequent start/end points
+Usage: every-route <export-folder> [options]
+
+Options:
+  -o, --out <file>             Output HTML file (default: every-route.html)
+  -p, --privacy-zone <spec>    Hide everything within a radius: "lat,lng" or "lat,lng,metres"
+                               (default radius 500 m). Repeat for several zones.
+      --no-auto-zones          Don't auto-hide frequent start/end points (home, work)
       --min-per-place <n>      Skip places with fewer activities (default 3)
       --tolerance <metres>     Track simplification tolerance (default 6)
-      --streets <file>         Faint streets under the routes, from an OpenStreetMap .osm.pbf
+      --streets <file>         Draw faint streets under the routes, from an OpenStreetMap
+                               .osm.pbf extract you downloaded (e.g. from Geofabrik). Press S
+                               to toggle. Adds 1-5 MB per city, and a street grid makes a city
+                               easy to recognise if you share the HTML.
+  -v, --version                Show the version
+  -h, --help                   Show this help
 ```
+
+## Troubleshooting
+
+- **"Found 0 activities with GPS tracks."** Pass the unzipped folder that holds
+  `activities.csv` and the `activities/` folder, not the `.zip` or a folder above it. Only
+  runs, rides (including mountain, gravel and e-bike), walks and hikes are drawn; indoor and
+  virtual activities have no real GPS track and are skipped.
+- **A folder of GPX, TCX or FIT files without `activities.csv`** works, but every file is
+  treated as a walk and named after its file, because there's no CSV to say otherwise.
+- **"No place has 3 or more activities…"** Places with fewer activities than
+  `--min-per-place` are left out. Try `--min-per-place 1`.
+- **My home still shows.** Automatic zones need at least 5 starts or ends within 300 m,
+  and at least a tenth of all of them. Add `--privacy-zone` for anywhere you want hidden.
+- **The HTML file is big.** Most of it is tracks. `--tolerance 10` keeps fewer points
+  (routes look a little straighter); `--streets` adds 1–5 MB per city.
+- **The build runs out of memory.** Raw GPS points take about 16 bytes each while the
+  build runs (1,500 hour-long activities need about 80 MB). If a huge export still runs
+  out, give Node more memory:
+  `node --max-old-space-size=8192 "$(which every-route)" ./export_12345678`.
+- **Errors mentioning syntax or unknown options right at the start** usually mean an old
+  Node.js. Check that `node --version` says 20 or newer.
 
 ## How this project is built
 
@@ -92,13 +149,20 @@ Code in this repo is largely written by Claude, under the owner's direction and 
 
 ## Development
 
-Requires Node.js 20 or newer.
+Requires Node.js 20 or newer. No build step and no TypeScript: the code in `src/` is what runs.
 
 ```sh
 npm ci
-npm test          # unit + CLI tests
-npm run demo      # rebuild demo/index.html from synthetic data
+npm test          # unit, CLI and packaging tests (node --test)
+npm run demo      # rebuild demo/index.html from synthetic data; commit the result
+npm run build -- ./export_12345678   # same as running the CLI
 ```
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how data flows through the build, the
+  scene format the player reads, and why the build uses memory the way it does.
+- [`PRODUCT.md`](PRODUCT.md): what the product is for and the rules every change follows.
+- CI checks that `demo/index.html` is up to date and that this README's Options block
+  matches `--help`, so change both together.
 
 ## License
 
