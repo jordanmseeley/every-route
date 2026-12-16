@@ -218,6 +218,16 @@ export function placeBox(segments) {
   return { s: cLat - Y / mLat, n: cLat + Y / mLat, w: cLng - X / mLng, e: cLng + X / mLng };
 }
 
+/** The { s, w, n, e } box around a line. */
+function bounds(line) {
+  const b = { s: Infinity, w: Infinity, n: -Infinity, e: -Infinity };
+  for (const [lat, lng] of line) {
+    if (lat < b.s) b.s = lat; if (lat > b.n) b.n = lat;
+    if (lng < b.w) b.w = lng; if (lng > b.e) b.e = lng;
+  }
+  return b;
+}
+
 /** Insert points so no two are more than `step` metres apart. Zones can then cut a line cleanly. */
 function densify(line, step) {
   const out = [line[0]];
@@ -237,6 +247,9 @@ function densify(line, step) {
 export function clipStreets(lines, box, zones, tolerance) {
   const out = [];
   for (const line of lines) {
+    // `lines` holds the streets of every place; skip the ones that can't reach this box before densifying
+    const b = line.bounds ?? (line.bounds = bounds(line));
+    if (b.n < box.s || b.s > box.n || b.e < box.w || b.w > box.e) continue;
     for (const seg of applyZones(densify(line, 25), zones, () => 1)) {
       let cur = [];
       const flush = () => {

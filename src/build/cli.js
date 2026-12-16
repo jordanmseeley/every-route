@@ -2,6 +2,7 @@
 // every-route: turn a Strava bulk export (or a folder of GPX/TCX/FIT files)
 // into one self-contained HTML screensaver.
 import { readFile, writeFile, access } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -26,8 +27,18 @@ Options:
                                .osm.pbf extract you downloaded (e.g. from Geofabrik). Press S
                                to toggle. Adds 1-5 MB per city, and a street grid makes a city
                                easy to recognise if you share the HTML.
+  -v, --version                Show the version
   -h, --help                   Show this help
 `;
+
+/** A numeric option as a number, or a clear error naming the flag (Number('abc') would quietly be NaN). */
+function numberOption(name, value, { min = 0, integer = false } = {}) {
+  const n = Number(value);
+  if (value === '' || !Number.isFinite(n) || n < min || (integer && !Number.isInteger(n))) {
+    throw new Error(`--${name} must be ${integer ? 'a whole number' : 'a number'} of at least ${min}, got "${value}"`);
+  }
+  return n;
+}
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -40,8 +51,13 @@ async function main() {
       tolerance: { type: 'string', default: '6' },
       streets: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean', short: 'v' },
     },
   });
+  if (values.version) {
+    process.stdout.write(`${createRequire(import.meta.url)('../../package.json').version}\n`);
+    return;
+  }
   if (values.help || !positionals[0]) {
     process.stdout.write(HELP);
     process.exit(values.help ? 0 : 1);
@@ -51,6 +67,8 @@ async function main() {
     await access(values.streets).catch(() => { throw new Error(`Can't read the streets file ${values.streets}`); });
   }
   const userZones = values['privacy-zone'].map(parseZone);
+  const tolerance = numberOption('tolerance', values.tolerance);
+  const minPerPlace = numberOption('min-per-place', values['min-per-place'], { min: 1, integer: true });
 
   const activities = await loadExport(positionals[0], {
     onProgress: (i, n) => process.stderr.write(`\rReading activities ${i}/${n}`),
@@ -74,15 +92,19 @@ async function main() {
 
   const scenes = await buildScenes(activities, {
     zones,
-    tolerance: Number(values.tolerance),
-    minPerPlace: Number(values['min-per-place']),
+    tolerance,
+    minPerPlace,
     nameOf,
     streets: values.streets && (boxes => {
       process.stderr.write(`Reading streets from ${values.streets} (this can take a minute for a big file)\n`);
       return readStreets(values.streets, boxes);
     }),
   });
-  if (!scenes.length) throw new Error('No places with enough GPS activities were found.');
+  if (!scenes.length) {
+    throw new Error(activities.length
+      ? `No place has ${minPerPlace} or more activities left after privacy zones. Try --min-per-place 1.`
+      : 'No runs, rides, walks or hikes with GPS tracks were found in that folder.');
+  }
 
   if (values.streets) {
     const size = s => [...(s.streets ?? []), ...(s.streetsMinor ?? [])].reduce((m, l) => m + l.length, 0);

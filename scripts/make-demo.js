@@ -4,6 +4,7 @@
 import { writeFile, readFile } from 'node:fs/promises';
 import { buildScenes } from '../src/build/scenes.js';
 import { inlineData } from '../src/build/html.js';
+import { packPoints } from '../src/build/geo.js';
 
 let seed = 20261205;
 const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -51,7 +52,7 @@ function trailRide(home, km) {
 }
 
 function activity(k, pts, year, minutes) {
-  return { k, pts, t: Math.round(minutes * 60), start: `${year}-06-01T08:00:00Z` };
+  return { k, pts: packPoints(pts), t: Math.round(minutes * 60), start: `${year}-06-01T08:00:00Z` };
 }
 
 const home = [45.5231, -122.6765]; // a demo neighbourhood

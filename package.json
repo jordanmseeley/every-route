@@ -2,6 +2,14 @@
   "name": "every-route",
   "version": "0.1.0",
   "description": "Replay every run, ride and walk you've ever recorded as a glowing heatmap screensaver.",
+  "homepage": "https://github.com/jordanmseeley/every-route#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jordanmseeley/every-route.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jordanmseeley/every-route/issues"
+  },
   "type": "module",
   "bin": {
     "every-route": "src/build/cli.js"
@@ -23,7 +31,12 @@
     "heatmap",
     "screensaver",
     "running",
-    "cycling"
+    "cycling",
+    "tcx",
+    "fit",
+    "strava-export",
+    "privacy",
+    "offline"
   ],
   "license": "MIT",
   "dependencies": {
