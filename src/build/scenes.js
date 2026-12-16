@@ -1,4 +1,4 @@
-import { haversine, simplify, trackLength } from './geo.js';
+import { haversine, simplify, trackLength, unpackPoints } from './geo.js';
 import { encode } from './polyline.js';
 import { applyZones } from './privacy.js';
 import { placeBox, clipStreets, isMajor } from './streets.js';
@@ -29,7 +29,8 @@ export function centerOf(place) {
 }
 
 /**
- * Turn raw activities into the player's scene format:
+ * Turn raw activities ({ k, t, start, pts }, with `pts` packed as in geo.js packPoints)
+ * into the player's scene format (documented in docs/ARCHITECTURE.md, "Scene data"):
  *   [{ title, n, y0, y1, km, acts: [[sportCode, movingSeconds, polyline | polyline[]], ...], streets?: polyline[], streetsMinor?: polyline[] }]
  * `streets`, if given, is an async function: it gets one box per place and returns street lines
  * ([lat, lng] points). They are clipped and zone-cut here, after the tracks, with a looser tolerance.
@@ -37,8 +38,9 @@ export function centerOf(place) {
  */
 export async function buildScenes(activities, { zones = [], tolerance = 6, minPerPlace = 3, nameOf, streets, rand = Math.random } = {}) {
   const prepared = [];
-  for (const a of activities) {
-    const segments = applyZones(a.pts, zones, rand).map(s => simplify(s, tolerance)).filter(s => s.length > 1);
+  for (const { pts, ...a } of activities) {
+    // unpack one activity at a time and keep only the simplified segments, so memory stays near the packed size
+    const segments = applyZones(unpackPoints(pts), zones, rand).map(s => simplify(s, tolerance)).filter(s => s.length > 1);
     if (!segments.length) continue;
     prepared.push({ ...a, segments, km: segments.reduce((d, s) => d + trackLength(s), 0) / 1000 });
   }

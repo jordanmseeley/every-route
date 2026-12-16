@@ -1,4 +1,5 @@
 // Geometry helpers. Points are [lat, lng] in degrees throughout the build step.
+// Raw activity tracks are the one exception: they are stored packed (see packPoints).
 
 const R = 6371000;
 const rad = Math.PI / 180;
@@ -48,4 +49,24 @@ export function simplify(pts, toleranceM = 6) {
     }
   }
   return pts.filter((_, i) => keep[i]);
+}
+
+/**
+ * Pack [[lat, lng], ...] into a flat Float64Array [lat, lng, lat, lng, ...].
+ * An activity's raw points stay in memory until the privacy zones are known, and
+ * packed they take 16 bytes a point instead of about 64.
+ */
+export function packPoints(pairs) {
+  const flat = new Float64Array(pairs.length * 2);
+  pairs.forEach(([lat, lng], i) => { flat[2 * i] = lat; flat[2 * i + 1] = lng; });
+  return flat;
+}
+
+/** The inverse of packPoints: a flat Float64Array back to [[lat, lng], ...]. */
+export function unpackPoints(flat) {
+  // an array of pairs here would unpack into nonsense coordinates without any error
+  if (!(flat instanceof Float64Array)) throw new TypeError('Expected packed points (a Float64Array from packPoints)');
+  const pairs = new Array(flat.length >> 1);
+  for (let i = 0; i < pairs.length; i++) pairs[i] = [flat[2 * i], flat[2 * i + 1]];
+  return pairs;
 }

@@ -10,6 +10,9 @@ export function parseZone(spec) {
     throw new Error(`Invalid privacy zone "${spec}". Use lat,lng or lat,lng,radiusMetres`);
   }
   const [lat, lng, radius = 500] = parts;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || !(radius > 0)) {
+    throw new Error(`Invalid privacy zone "${spec}". Latitude is -90 to 90, longitude -180 to 180 (in that order), radius above 0`);
+  }
   return { center: [lat, lng], radius };
 }
 
@@ -31,7 +34,8 @@ export function fuzzZone(zone, rand = Math.random) {
 }
 
 /**
- * Find places where many activities start or end (home, work). Start and end
+ * Find places where many activities start or end (home, work). Each activity's
+ * `pts` is packed (see geo.js packPoints). Start and end
  * points within `radius` metres are grouped greedily; groups with at least
  * `minCount` points and `minShare` of all endpoints are returned as zone
  * centres (median point), biggest first, at most `max`. Each result is
@@ -42,8 +46,9 @@ export function findFrequentEndpoints(activities, { radius = 300, minCount = 5, 
   const groups = [];
   let total = 0;
   for (const a of activities) {
-    if (!a.pts?.length) continue;
-    for (const p of [a.pts[0], a.pts[a.pts.length - 1]]) {
+    const n = a.pts?.length ?? 0; // packed: [lat, lng, lat, lng, ...]
+    if (n < 2) continue;
+    for (const p of [[a.pts[0], a.pts[1]], [a.pts[n - 2], a.pts[n - 1]]]) {
       total++;
       const g = groups.find(g => haversine(g.anchor, p) <= radius);
       if (g) g.pts.push(p); else groups.push({ anchor: p, pts: [p] });

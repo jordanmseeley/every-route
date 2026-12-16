@@ -6,7 +6,7 @@ import path from 'node:path';
 import { readStreets, clipStreets, placeBox, isMajor, HIGHWAYS } from '../src/build/streets.js';
 import { buildScenes } from '../src/build/scenes.js';
 import { decode } from '../src/build/polyline.js';
-import { haversine } from '../src/build/geo.js';
+import { haversine, packPoints } from '../src/build/geo.js';
 import { makePbf, street } from './osm-fixture.js';
 
 // Invented streets around 45.00, -122.00.
@@ -93,6 +93,14 @@ test('clipStreets keeps only what is inside the frame box', () => {
   assert.ok(Math.abs(pts[0][1] - box.w) < 0.001 && Math.abs(pts.at(-1)[1] - box.e) < 0.001);
 });
 
+test('clipStreets ignores streets that never reach the box, and still clips ones that cross it', () => {
+  const far = [[46.0, -122.01], [46.0, -121.99]]; // another place's street, 110 km north
+  const across = [[44.9, -122.0], [45.1, -122.0]]; // its two nodes are both outside the box, but it crosses it
+  assert.deepEqual(clipStreets([far], box, [], 12), []);
+  const [pl] = clipStreets([across], box, [], 12);
+  for (const p of decode(pl)) assert.ok(p[0] >= box.s - 1e-5 && p[0] <= box.n + 1e-5);
+});
+
 test('clipStreets drops streets inside a privacy zone, even long straight ones', () => {
   const center = [45.0, -122.0];
   const zone = { center, radius: 300 };
@@ -112,7 +120,7 @@ test('placeBox covers the tracks, is at least 16:9 wide and keeps a margin', () 
 
 const act = (lat, lng, i) => ({
   k: 'r', t: 1800, start: `2025-05-0${1 + (i % 2)}T08:00:00Z`,
-  pts: Array.from({ length: 30 }, (_, j) => [lat + j * 0.0004, lng + (j % 2) * 0.0002]),
+  pts: packPoints(Array.from({ length: 30 }, (_, j) => [lat + j * 0.0004, lng + (j % 2) * 0.0002])),
 });
 
 test('buildScenes adds streets only when asked, and leaves the rest unchanged', async () => {
